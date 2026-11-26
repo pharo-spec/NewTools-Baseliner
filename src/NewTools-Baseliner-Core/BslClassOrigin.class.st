@@ -1,0 +1,45 @@
+"
+I am the origin of a `BslBaselineDocument` read from a `BaselineOf` class installed in the image (`BslBaselineDocument class>>onClass:`). See `BslOrigin`.
+
+## Examples
+
+```
+BslClassOrigin instanceDefault
+```
+"
+Class {
+	#name : 'BslClassOrigin',
+	#superclass : 'BslOrigin',
+	#instVars : [
+		'baselineClass'
+	],
+	#category : 'NewTools-Baseliner-Core',
+	#package : 'NewTools-Baseliner-Core'
+}
+
+{ #category : 'instance creation' }
+BslClassOrigin class >> baselineClass: aClass [
+
+	^ self new
+		  setBaselineClass: aClass;
+		  yourself
+]
+
+{ #category : 'instances' }
+BslClassOrigin class >> instanceDefault [
+
+	<sampleInstance>
+	^ self baselineClass: BaselineOfMetacello
+]
+
+{ #category : 'accessing' }
+BslClassOrigin >> baselineClass [
+
+	^ baselineClass
+]
+
+{ #category : 'accessing' }
+BslClassOrigin >> setBaselineClass: aClass [
+
+	baselineClass := aClass
+]

@@ -1,0 +1,243 @@
+"
+I am a Metacello baseline being read, validated and edited: the Monticello definitions of a `BaselineOf` class (its class definition and its methods), with the origin they were read from.
+
+I never install nor run the baseline in the image: `MetacelloMVSBaselineSandbox` compiles my definitions into an anonymous subclass of `BaselineOf` (`baselineClass`), and `versionFor:` asks it the version spec it builds under a `BslProfile`. `profiles` answers the profiles a baseline is to be checked under: the current platform, then one per platform its `for:do:` blocks mention.
+
+## Examples
+
+```
+BslBaselineDocument exampleMetacelloProfiles.
+BslBaselineDocument exampleMetacelloCurrentVersion
+```
+
+## Design Rationale
+
+- I keep the definitions, not a version spec: a version spec is resolved for one platform and loses the other `for:do:` blocks, the helper methods, the comments and the layout of the source. Edits are made on the source; the version spec is computed again when needed.
+- A baseline read from a file or from the image goes through the same path (Monticello definitions, then the sandbox), so both are checked the same way and neither is installed.
+- `onClass:` reads the definitions of an installed class: the class itself is neither run nor changed.
+
+## Usage
+
+1. Created by `onClass:` (an installed `BaselineOf`), `onTonelFile:` (a `.class.st` file) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
+2. Asked for its `selectors`, `sourceOf:`, `baselineSelector`, `mentionedAttributes`, `profiles`, and `versionFor:` a profile or `currentVersion`.
+3. `origin` (a `BslOrigin`) tells where saving writes it back.
+
+## Implementation Notes
+
+- `baselineClass` is computed once and cached: reading the sandbox compiles every method.
+- Only the instance side methods of the baseline class count (`methodDefinitions`); the extensions its package makes to other classes are left out, as the sandbox does.
+- `mentionedAttributes` reads only literal attributes of `for:do:` (a symbol or an array of symbols).
+"
+Class {
+	#name : 'BslBaselineDocument',
+	#superclass : 'Object',
+	#instVars : [
+		'definitions',
+		'origin',
+		'baselineClass'
+	],
+	#category : 'NewTools-Baseliner-Core',
+	#package : 'NewTools-Baseliner-Core'
+}
+
+{ #category : 'private' }
+BslBaselineDocument class >> definitionsFromTonel: aString [
+
+	^ [ TonelParser parseString: aString ]
+		  on: TonelParseError
+		  do: [ :error | BslInvalidBaseline signal: 'Not a Tonel file: ' , error messageText ]
+]
+
+{ #category : 'examples' }
+BslBaselineDocument class >> exampleMetacelloCurrentVersion [
+	"The version spec the baseline of Metacello builds on this platform: its packages, groups and projects"
+
+	<example>
+	^ self instanceMetacello currentVersion inspect
+]
+
+{ #category : 'examples' }
+BslBaselineDocument class >> exampleMetacelloProfiles [
+	"The profiles the baseline of Metacello is validated under"
+
+	<example>
+	^ self instanceMetacello profiles inspect
+]
+
+{ #category : 'instances' }
+BslBaselineDocument class >> instanceMetacello [
+
+	<sampleInstance>
+	^ self onClass: BaselineOfMetacello
+]
+
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onClass: aClass [
+	"A document on the BaselineOf class aClass of the image. The class itself is never run nor changed: the document reads its definitions as it would read a file"
+
+	(aClass inheritsFrom: BaselineOf) ifFalse: [ BslInvalidBaseline signal: aClass name , ' is not a subclass of BaselineOf' ].
+	^ self
+		  onDefinitions:
+		  { aClass asClassDefinition } , (aClass methods , aClass class methods collect: [ :each | each asMCMethodDefinition ])
+		  origin: (BslClassOrigin baselineClass: aClass)
+]
+
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onDefinitions: aCollection origin: anOrigin [
+	"A document on the Monticello definitions of a BaselineOf class, read from anOrigin (nil when it was given as text)"
+
+	^ self new
+		  setDefinitions: aCollection origin: anOrigin;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onTonelFile: aFileReference [
+
+	^ self onDefinitions: (self definitionsFromTonel: aFileReference contents) origin: (BslTonelFileOrigin file: aFileReference)
+]
+
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onTonelString: aString [
+
+	^ self onDefinitions: (self definitionsFromTonel: aString) origin: nil
+]
+
+{ #category : 'private' }
+BslBaselineDocument >> attributesIn: aLiteral [
+	"The first argument of a for:do: is one attribute or an array of them"
+
+	^ aLiteral isSymbol
+		  ifTrue: [ { aLiteral } ]
+		  ifFalse: [ aLiteral ]
+]
+
+{ #category : 'reading' }
+BslBaselineDocument >> baselineClass [
+	"The baseline class compiled from my definitions by the sandbox: anonymous, installed nowhere"
+
+	^ baselineClass ifNil: [ baselineClass := self sandbox baselineClass ]
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> baselineClassName [
+
+	^ self classDefinition className asSymbol
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> baselineSelector [
+	"The selector of the method with the <baseline> pragma, which the baseline constructor runs"
+
+	^ (self methodDefinitions
+		   detect: [ :each | (OCParser parseMethod: each source) hasPragmaNamed: #baseline ]
+		   ifNone: [ BslInvalidBaseline signal: ('{1} has no method with the <baseline> pragma' format: { self baselineClassName }) ])
+		  selector
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> classDefinition [
+
+	^ definitions detect: [ :each | each isClassDefinition ] ifNone: [ BslInvalidBaseline signal: 'The source defines no class' ]
+]
+
+{ #category : 'reading' }
+BslBaselineDocument >> currentVersion [
+
+	^ self versionFor: BslProfile current
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> definitions [
+
+	^ definitions
+]
+
+{ #category : 'profiles' }
+BslBaselineDocument >> mentionedAttributes [
+	"The attributes of the for:do: blocks of my methods, in the order they are found. Only literal attributes are read: a symbol or an array of symbols"
+
+	| attributes |
+	attributes := self methodDefinitions flatCollect: [ :each |
+		              ((OCParser parseMethod: each source) sendNodes select: [ :node |
+			               node selector = #for:do: and: [ node arguments first isLiteralNode ] ]) flatCollect: [ :node |
+			              self attributesIn: node arguments first value ] ].
+	^ (attributes select: [ :each | each isSymbol ]) asOrderedCollection
+		  removeDuplicates;
+		  asArray
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> methodDefinitions [
+	"The definitions of the instance side methods of the baseline class, without the extensions its package makes to other classes"
+
+	| className |
+	className := self classDefinition className.
+	^ definitions select: [ :each | each isMethodDefinition and: [ each className = className and: [ each classIsMeta not ] ] ]
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> origin [
+	"Where I was read from, and where saving writes me back: nil when I was given as text"
+
+	^ origin
+]
+
+{ #category : 'printing' }
+BslBaselineDocument >> printOn: aStream [
+
+	super printOn: aStream.
+	aStream
+		nextPutAll: ' (';
+		nextPutAll: self baselineClassName;
+		nextPut: $)
+]
+
+{ #category : 'profiles' }
+BslBaselineDocument >> profiles [
+	"The current platform, then one profile per platform my for:do: blocks mention that the current platform does not cover"
+
+	| current profiles |
+	current := BslProfile current.
+	profiles := OrderedCollection with: current.
+	self mentionedAttributes do: [ :attribute |
+		(current covers: attribute) ifFalse: [
+			| profile |
+			profile := BslProfile forAttribute: attribute.
+			(profiles includes: profile) ifFalse: [ profiles add: profile ] ] ].
+	^ profiles asArray
+]
+
+{ #category : 'reading' }
+BslBaselineDocument >> sandbox [
+
+	^ MetacelloMVSBaselineSandbox onDefinitions: definitions
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> selectors [
+
+	^ self methodDefinitions collect: [ :each | each selector ]
+]
+
+{ #category : 'initialization' }
+BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
+
+	definitions := aCollection asArray.
+	origin := anOrigin.
+	self classDefinition.
+	self baselineSelector
+]
+
+{ #category : 'accessing' }
+BslBaselineDocument >> sourceOf: aSelector [
+
+	^ (self methodDefinitions detect: [ :each | each selector = aSelector ] ifNone: [ NotFound signalFor: aSelector ]) source
+]
+
+{ #category : 'reading' }
+BslBaselineDocument >> versionFor: aProfile [
+	"The version spec my baseline method builds under aProfile"
+
+	^ aProfile versionOf: self baselineClass
+]
