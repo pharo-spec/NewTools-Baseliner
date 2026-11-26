@@ -68,6 +68,21 @@ Run when the packages of the baseline are loaded in the image. `StDependencyChec
 - a declared package that does not exist in the image or the clone (error);
 - a package of the repository that no baseline declares (warning).
 
+Done (step 3), after the spike:
+
+- `StDependencyChecker` itself looks packages up in the image, but its graph (`StPackageRelationGraph onPackages:`)
+  works on packages of a private environment when its `StPackage`s are built from the packages. Message sends are
+  not analysed (that analysis reads the image). `BslCodeDependencies` wraps it.
+- Level 2 runs when the validator is given a package organizer (`BslValidator>>packageOrganizer:`), and only under
+  the profile of the image: the loaded code is the one of this platform.
+- A declared package missing from the repository is an error; one that is only not loaded (the tests, when only the
+  default group is loaded) is an info, and when no package of the baseline is loaded one info says so.
+- Undeclared packages are only looked for in a repository with a single baseline.
+- Dependencies on packages of other projects are not checked yet: it needs to know which project provides a package
+  (level 3).
+- Bug found in `StPackageRelationGraph` (an extension package gets the inheritance dependencies of the extended class):
+  in `~/.claude/P15-NewToolsBacklog.md`, filtered out by `BslCodeDependencies`.
+
 ### Level 3: against dependent projects
 
 Optional and off by default. It fetches the baseline of each referenced project through the MVS version

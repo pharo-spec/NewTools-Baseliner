@@ -42,6 +42,16 @@ Class {
 }
 
 { #category : 'private' }
+BslBaselineDocument class >> baselineMethodDeclaring: aString [
+
+	^ 'baseline: spec
+
+	<baseline>
+	spec for: #common do: [
+		{1} ]' format: { aString }
+]
+
+{ #category : 'private' }
 BslBaselineDocument class >> definitionsFromTonel: aString [
 
 	^ [ TonelParser parseString: aString ]
@@ -94,11 +104,19 @@ BslBaselineDocument class >> onClass: aClass [
 BslBaselineDocument class >> onCommonDeclarations: aString [
 	"A document on a baseline BaselineOfExample whose baseline: method declares aString for #common"
 
-	^ self onMethods: { ('baseline: spec
+	^ self onMethods: { (self baselineMethodDeclaring: aString) }
+]
 
-	<baseline>
-	spec for: #common do: [
-		{1} ]' format: { aString }) }
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onCommonDeclarations: aString origin: anOrigin [
+	"A document on a baseline whose baseline: method declares aString for #common, as if it were an edited version of the baseline of anOrigin: it has its name and its repository"
+
+	| className |
+	className := anOrigin baselineClass name.
+	^ self
+		  onDefinitions:
+		  (self definitionsFromTonel: (self tonelNamed: className withMethods: { (self baselineMethodDeclaring: aString) }))
+		  origin: anOrigin
 ]
 
 { #category : 'instance creation' }

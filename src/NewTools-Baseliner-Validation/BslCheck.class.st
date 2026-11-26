@@ -12,6 +12,7 @@ BslCheck exampleProblem
 - One class per problem kind: a check can be run alone (`BslValidator>>checks:`), tested alone, and given fixes later.
 - A check reads either the version spec the constructor builds, which knows what Metacello understood, or the source, which knows where things are written and what the constructor forgets (the kind a name was first declared with, the code that is not a declaration). `needsVersion` says which; the validator does not run a check needing the version under a profile where the baseline cannot be read.
 - Each subclass shows its problem in its class comment: a baseline that has it and the findings it gives, which `exampleProblem` runs (from `demoDeclarations`).
+- `level` says whether a check reads only the baseline (1) or also the code and the repository (2, see `BslCodeCheck`).
 - Shared helpers to walk the declaration methods and build findings are here, private.
 
 ## Usage
@@ -93,6 +94,13 @@ BslCheck >> isSpecArgument: aNode in: aMethodNode [
 	"Whether aNode is an argument of aMethodNode: the spec the constructor passes to the baseline method and its helpers"
 
 	^ aNode isVariable and: [ aMethodNode argumentNames includes: aNode name ]
+]
+
+{ #category : 'checking' }
+BslCheck >> level [
+	"1 for the checks inside the baseline, 2 for the checks against the code of its packages, which need it loaded"
+
+	^ 1
 ]
 
 { #category : 'private' }

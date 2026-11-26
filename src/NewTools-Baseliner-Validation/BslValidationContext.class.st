@@ -26,7 +26,8 @@ Class {
 		'document',
 		'profile',
 		'version',
-		'report'
+		'report',
+		'code'
 	],
 	#category : 'NewTools-Baseliner-Validation-Validator',
 	#package : 'NewTools-Baseliner-Validation',
@@ -70,6 +71,19 @@ BslValidationContext >> add: aFinding [
 BslValidationContext >> addAll: aCollectionOfFindings [
 
 	aCollectionOfFindings do: [ :each | self add: each ]
+]
+
+{ #category : 'accessing' }
+BslValidationContext >> code [
+	"The BslCodeDependencies of the packages of the baseline, or nil when the validation does not look at the code (level 1)"
+
+	^ code
+]
+
+{ #category : 'accessing' }
+BslValidationContext >> code: aCodeDependencies [
+
+	code := aCodeDependencies
 ]
 
 { #category : 'accessing' }

@@ -33,3 +33,10 @@ BslOrigin >> repositoryDescription [
 
 	^ nil
 ]
+
+{ #category : 'accessing' }
+BslOrigin >> repositoryPackageNames [
+	"The names of the packages of the repository the baseline is read from, the baselines included, or nil when it is unknown"
+
+	^ nil
+]

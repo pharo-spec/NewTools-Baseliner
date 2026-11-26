@@ -1,7 +1,7 @@
 "
 I validate a baseline: I run each check under each profile of a `BslBaselineDocument` and answer a `BslValidationReport`.
 
-This is level 1 of the validation: what can be found inside the baseline, without its packages or the baselines it depends on.
+Level 1, by default, finds what is wrong inside the baseline. Level 2, when I am given a package organizer (`packageOrganizer:`, usually `PackageOrganizer default`), also compares the baseline with the code of its packages and its repository (subclasses of `BslCodeCheck`). The code checks run under the profile of this image only.
 
 ## Examples
 
@@ -25,7 +25,9 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'document',
-		'checks'
+		'checks',
+		'packageOrganizer',
+		'code'
 	],
 	#category : 'NewTools-Baseliner-Validation-Validator',
 	#package : 'NewTools-Baseliner-Validation',
@@ -72,6 +74,14 @@ BslValidator class >> validateAllBaselinesInImage [
 		  as: OrderedDictionary
 ]
 
+{ #category : 'validating' }
+BslValidator >> canRun: aCheck in: aValidationContext [
+	"Whether aValidationContext has what aCheck reads: the version spec, the code"
+
+	(aCheck needsVersion and: [ aValidationContext version isNil ]) ifTrue: [ ^ false ].
+	^ aCheck level < 2 or: [ aValidationContext code isNotNil ]
+]
+
 { #category : 'accessing' }
 BslValidator >> checks [
 
@@ -85,6 +95,32 @@ BslValidator >> checks: aCollection [
 ]
 
 { #category : 'accessing' }
+BslValidator >> code [
+	"The dependencies of the code of every package the baseline declares under any profile, computed once"
+
+	packageOrganizer ifNil: [ ^ nil ].
+	^ code ifNil: [
+		  code := BslCodeDependencies
+			          onPackagesNamed: (document declarations select: [ :each | each isPackage ] thenCollect: [ :each | each name ]) asSet
+			          in: packageOrganizer ]
+]
+
+{ #category : 'accessing' }
+BslValidator >> level [
+	"The level of the checks I run: 1 inside the baseline, 2 also against the code, when I have a package organizer"
+
+	^ packageOrganizer ifNil: [ 1 ] ifNotNil: [ 2 ]
+]
+
+{ #category : 'accessing' }
+BslValidator >> packageOrganizer: aPackageOrganizer [
+	"Also check the baseline against the code of its packages in aPackageOrganizer (level 2), usually PackageOrganizer default when the packages are loaded in the image"
+
+	packageOrganizer := aPackageOrganizer.
+	code := nil
+]
+
+{ #category : 'accessing' }
 BslValidator >> setDocument: aDocument [
 
 	document := aDocument
@@ -92,10 +128,11 @@ BslValidator >> setDocument: aDocument [
 
 { #category : 'validating' }
 BslValidator >> validate [
-	"Run my checks under each profile of my document. A finding made under several profiles is reported once, with all of them"
+	"Run my checks of my level under each profile of my document. A finding made under several profiles is reported once, with all of them. The checks against the code run under the profile of this image only: the code is the one of this image"
 
-	| report |
+	| report checksToRun |
 	report := BslValidationReport new.
+	checksToRun := self checks select: [ :each | each level <= self level ].
 	document profiles do: [ :profile |
 		| context |
 		context := BslValidationContext
@@ -103,7 +140,8 @@ BslValidator >> validate [
 			           profile: profile
 			           version: (self versionFor: profile into: report)
 			           report: report.
-		self checks do: [ :check | (check needsVersion and: [ context version isNil ]) ifFalse: [ check check: context ] ] ].
+		profile = BslProfile current ifTrue: [ context code: self code ].
+		checksToRun do: [ :check | (self canRun: check in: context) ifTrue: [ check check: context ] ] ].
 	^ report
 ]
 

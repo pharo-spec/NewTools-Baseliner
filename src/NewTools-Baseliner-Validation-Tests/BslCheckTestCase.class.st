@@ -22,6 +22,13 @@ BslCheckTestCase >> checks [
 ]
 
 { #category : 'helpers' }
+BslCheckTestCase >> demoKindsAndSubjectsOf: aCheckClass [
+	"The kinds and subjects of the findings of the example of the class comment of aCheckClass"
+
+	^ aCheckClass demoReport findings collect: [ :each | each kind -> each subject ] as: Array
+]
+
+{ #category : 'helpers' }
 BslCheckTestCase >> demoTextsOf: aCheckClass [
 	"The texts of the findings of the example of the class comment of aCheckClass"
 

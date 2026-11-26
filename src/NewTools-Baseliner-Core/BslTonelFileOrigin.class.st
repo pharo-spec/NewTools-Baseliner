@@ -46,6 +46,15 @@ BslTonelFileOrigin >> repositoryDescription [
 ]
 
 { #category : 'accessing' }
+BslTonelFileOrigin >> repositoryPackageNames [
+	"The Tonel packages beside the one of my file: the directories of the source directory holding a package.st file, and the package of my file"
+
+	^ (file parent parent directories
+		   select: [ :each | (each / 'package.st') exists or: [ each = file parent ] ]
+		   thenCollect: [ :each | each basename ]) sorted
+]
+
+{ #category : 'accessing' }
 BslTonelFileOrigin >> setFile: aFileReference [
 
 	file := aFileReference

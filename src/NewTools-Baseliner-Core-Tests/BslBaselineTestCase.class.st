@@ -29,8 +29,23 @@ BslBaselineTestCase >> baselineMethodWith: aString [
 BslBaselineTestCase >> documentOnFileWithBaseline: aString [
 	"A document read from the Tonel file of a baseline declaring aString for #common, in the src directory of a repository of a memory file system"
 
-	| file |
-	file := FileSystem memory / 'repo' / 'src' / 'BaselineOfProbe' / 'BaselineOfProbe.class.st'.
+	^ self documentOnFileWithBaseline: aString packages: #(  )
+]
+
+{ #category : 'fixtures' }
+BslBaselineTestCase >> documentOnFileWithBaseline: aString packages: aCollectionOfNames [
+	"A document read from the Tonel file of a baseline declaring aString for #common, in the src directory of a repository of a memory file system that also has the Tonel packages aCollectionOfNames"
+
+	| source file |
+	source := FileSystem memory / 'repo' / 'src'.
+	aCollectionOfNames do: [ :each |
+		(source / each) ensureCreateDirectory.
+		source / each / 'package.st' writeStreamDo: [ :stream |
+			stream
+				nextPutAll: 'Package { #name : ';
+				print: each;
+				nextPutAll: ' }' ] ].
+	file := source / 'BaselineOfProbe' / 'BaselineOfProbe.class.st'.
 	file parent ensureCreateDirectory.
 	file writeStreamDo: [ :stream | stream nextPutAll: (self tonelWithMethods: { (self baselineMethodWith: aString) }) ].
 	^ BslBaselineDocument onTonelFile: file

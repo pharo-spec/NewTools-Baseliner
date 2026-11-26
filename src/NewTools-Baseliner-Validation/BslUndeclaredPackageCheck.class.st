@@ -1,0 +1,65 @@
+"
+I report a package of the repository that the baseline declares under no profile (warning `#undeclaredPackage`): Metacello never loads it, though it is committed with the others. It is often a new package someone forgot to add to the baseline.
+
+For example, in this edited baseline of the Baseliner, which forgets the validation:
+
+```
+spec package: 'NewTools-Baseliner-Core'.
+spec package: 'NewTools-Baseliner-Core-Tests' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ]
+```
+
+I report:
+- `The package 'NewTools-Baseliner-Validation' is in the repository, but the baseline declares it under no profile`
+- `The package 'NewTools-Baseliner-Validation-Tests' is in the repository, but the baseline declares it under no profile`
+
+The fix is to declare the package, with its requirements, or to remove it from the repository.
+
+## Examples
+
+```
+BslUndeclaredPackageCheck exampleProblem
+```
+
+## Design Rationale
+
+- I look at the declarations of all profiles: a package declared for another platform is declared.
+- Only a repository with one baseline is looked at: in a repository with several (the Pharo repository has dozens), each baseline declares only some of the packages.
+- I read the repository, not the code, so I do not need the packages to be loaded. I run at level 2 with the checks that read beyond the baseline.
+
+"
+Class {
+	#name : 'BslUndeclaredPackageCheck',
+	#superclass : 'BslCodeCheck',
+	#category : 'NewTools-Baseliner-Validation-Checks',
+	#package : 'NewTools-Baseliner-Validation',
+	#tag : 'Checks'
+}
+
+{ #category : 'private - demo' }
+BslUndeclaredPackageCheck class >> demoDeclarations [
+
+	^ 'spec package: ''NewTools-Baseliner-Core''.
+		spec package: ''NewTools-Baseliner-Core-Tests'' with: [ spec requires: #( ''NewTools-Baseliner-Core'' ) ]'
+]
+
+{ #category : 'checking' }
+BslUndeclaredPackageCheck >> check: aValidationContext [
+	"A package of the repository that the baseline declares under no profile: Metacello never loads it, though it is committed with the others. Only a repository with this baseline alone is looked at"
+
+	| names declared |
+	names := aValidationContext document origin repositoryPackageNames ifNil: [ ^ self ].
+	(names count: [ :each | each beginsWith: 'BaselineOf' ]) > 1 ifTrue: [ ^ self ].
+	declared := aValidationContext document declarations collect: [ :each | each name ] as: Set.
+	aValidationContext addAll:
+		(names reject: [ :each | (each beginsWith: 'BaselineOf') or: [ declared includes: each ] ] thenCollect: [ :each |
+			 BslFinding
+				 warningKind: #undeclaredPackage
+				 subject: each
+				 text: ('The package ''{1}'' is in the repository, but the baseline declares it under no profile' format: { each }) ])
+]
+
+{ #category : 'checking' }
+BslUndeclaredPackageCheck >> needsVersion [
+
+	^ false
+]

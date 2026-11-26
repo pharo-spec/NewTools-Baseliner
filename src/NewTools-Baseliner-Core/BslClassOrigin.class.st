@@ -49,6 +49,14 @@ BslClassOrigin >> repositoryDescription [
 ]
 
 { #category : 'accessing' }
+BslClassOrigin >> repositoryPackageNames [
+	"The packages Iceberg knows in the repository of my class, or nil when no repository holds it"
+
+	^ (IceRepository registeredRepositoryIncludingPackage: baselineClass package) ifNotNil: [ :repository |
+		  (repository workingCopy packageNames collect: [ :each | each asString ]) sorted ]
+]
+
+{ #category : 'accessing' }
 BslClassOrigin >> setBaselineClass: aClass [
 
 	baselineClass := aClass
