@@ -1,5 +1,5 @@
 "
-I am the Baseliner: a window to read and check a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
+I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
 
 My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Check the code"" also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image.
 
@@ -12,7 +12,7 @@ StBaselinerPresenter exampleBaseliner
 
 ## Design Rationale
 
-- I only read and validate for now: the editing actions and the fixes of the findings come with the transformations (step 4 of the plan), and saving after them.
+- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. Saving the document comes later.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The findings come from all the profiles at once (their Profiles column says which), independently of the profile shown in the tree.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
@@ -21,7 +21,8 @@ StBaselinerPresenter exampleBaseliner
 
 1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one read from a Tonel file.
 2. Each new document (`model:`) refills the profiles and validates it again; ""Validate"" and ""Check the code"" validate again the current one.
-3. `report` answers the `BslValidationReport` of the last validation.
+3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
+4. `report` answers the `BslValidationReport` of the last validation.
 
 ## Implementation Notes
 
@@ -41,7 +42,8 @@ Class {
 		'findingTable',
 		'report',
 		'version',
-		'summaryLabel'
+		'summaryLabel',
+		'undoButton'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -82,6 +84,88 @@ StBaselinerPresenter class >> openOnClass: aBaselineClass [
 	"Open a Baseliner on the BaselineOf class aBaselineClass of the image"
 
 	^ self openOn: (BslBaselineDocument onClass: aBaselineClass)
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> actionsFor: anItem [
+	"Associations from a label to a block answering the transformation to apply on anItem, or nil when the user cancels"
+
+	anItem isSymbol ifTrue: [ ^ self actionsForCategory: anItem ].
+	anItem isProjectReferenceSpec ifTrue: [ ^ self actionsForProject: anItem ].
+	anItem isPackageSpec ifTrue: [ ^ self actionsForPackage: anItem ].
+	^ self actionsForGroup: anItem
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> actionsForCategory: aCategory [
+
+	aCategory = #packages ifTrue: [
+		^ { ('Add a package...' -> [ (self request: 'Name of the new package') ifNotNil: [ :name | BslAddPackage name: name ] ]) } ].
+	aCategory = #groups ifTrue: [
+		^ { ('Add a group...' -> [ (self request: 'Name of the new group') ifNotNil: [ :name | BslAddGroup name: name members: #(  ) ] ]) } ].
+	^ { ('Add a project...' -> [
+		   (self request: 'Name of the project (its baseline is BaselineOf<name>)') ifNotNil: [ :name |
+			   (self request: 'Repository of the project, with a version, e.g. github://owner/repository:v1.0.0/src') ifNotNil: [
+				   :repository | BslAddProject name: name repository: repository ] ] ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> actionsForGroup: aSpec [
+
+	| name |
+	name := aSpec name.
+	^ { ('Add a member...' -> [
+		   (self request: 'Name of the package, group or project to include') ifNotNil: [ :member |
+			   BslAddGroupMember group: name member: member ] ]) } , (aSpec includes collect: [ :each |
+		   ('Remove the member {1}' format: { each printString }) -> [ BslRemoveGroupMember group: name member: each ] ])
+	  , { ('Remove the group' -> [ BslRemoveGroup name: name ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> actionsForPackage: aSpec [
+
+	| name |
+	name := aSpec name.
+	^ {
+		  ('Rename...'
+		   -> [
+		   (self request: 'New name of the package' initialAnswer: name) ifNotNil: [ :newName | BslRenamePackage from: name to: newName ] ]).
+		  ('Add a requirement...' -> [
+			   (self request: 'Name of the package, group or project to require') ifNotNil: [ :required |
+				   BslAddRequirement package: name requirement: required ] ]) } , (aSpec requires collect: [ :each |
+		   ('Remove the requirement on {1}' format: { each printString }) -> [ BslRemoveRequirement package: name requirement: each ] ])
+	  , { ('Remove the package' -> [ BslRemovePackage name: name ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> actionsForProject: aSpec [
+
+	| name |
+	name := aSpec name.
+	^ {
+		  ('Set the repository...' -> [
+			   (self
+				    request: 'Repository of the project, with a version'
+				    initialAnswer:
+				    (aSpec referencedSpec repositoryDescriptions ifEmpty: [ '' ] ifNotEmpty: [ :descriptions | descriptions first ]))
+				   ifNotNil: [ :repository | BslSetProjectRepository project: name repository: repository ] ]).
+		  ('Set what it loads...' -> [
+			   (self
+				    request: 'Packages or groups to load, separated by spaces; none for its default group'
+				    initialAnswer: (' ' join: (aSpec referencedSpec loads ifNil: [ #(  ) ]))) ifNotNil: [ :text |
+				   BslSetProjectLoads project: name loads: (text substrings: ' ') ] ]).
+		  ('Remove the project' -> [ BslRemoveProject name: name ]) }
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> applyTransformation: aTransformation [
+	"Change the baseline with aTransformation, then show the changed method, the new tree and the new findings"
+
+	| changes |
+	changes := aTransformation changesIn: self model.
+	self model apply: aTransformation.
+	self documentChanged.
+	changes ifNotEmpty: [ sourceCode text: (self model sourceOf: changes first selector) ]
 ]
 
 { #category : 'private - tree' }
@@ -186,6 +270,32 @@ StBaselinerPresenter >> detailsText [
 	^ detailsText
 ]
 
+{ #category : 'private - showing' }
+StBaselinerPresenter >> documentChanged [
+	"Show the tree of the new source under the same profile, validate it again, and enable undo when there is something to undo"
+
+	self showProfile: self profile.
+	self validateBaseline.
+	detailsText text: ''.
+	undoButton enabled: self model canUndo
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> elementMenu [
+	"A menu with the actions on the selected element of the tree"
+
+	| menu |
+	menu := self newMenu.
+	elementTree selectedItem ifNil: [ ^ menu ].
+	menu addGroup: [ :group |
+		(self actionsFor: elementTree selectedItem) do: [ :each |
+			group addItem: [ :item |
+				item
+					name: each key;
+					action: [ self previewAndApply: each value value ] ] ] ].
+	^ menu
+]
+
 { #category : 'private - tree' }
 StBaselinerPresenter >> elementPathOf: aName [
 	"The path in the tree of the element named aName: the index of its category, then its index there"
@@ -218,6 +328,22 @@ StBaselinerPresenter >> elementsIn: aCategory [
 	^ (version packagesSpec loadableSpecs select: test) asArray
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> findingMenuFor: aFinding [
+	"A menu with the fixes of aFinding"
+
+	| menu |
+	menu := self newMenu.
+	aFinding ifNil: [ ^ menu ].
+	menu addGroup: [ :group |
+		aFinding fixes do: [ :each |
+			group addItem: [ :item |
+				item
+					name: each description;
+					action: [ self previewAndApply: each ] ] ] ].
+	^ menu
+]
+
 { #category : 'accessing - presenters' }
 StBaselinerPresenter >> findingTable [
 
@@ -244,6 +370,13 @@ StBaselinerPresenter >> iconOfFinding: aFinding [
 { #category : 'initialization' }
 StBaselinerPresenter >> initializePresenters [
 
+	undoButton := self newToolbarButton
+		              label: 'Undo';
+		              icon: (self iconNamed: #smallUndo);
+		              help: 'Take back the last change of the baseline';
+		              action: [ self undo ];
+		              disable;
+		              yourself.
 	toolbar := self newToolbar
 		           add: (self newToolbarButton
 			            label: 'Open...';
@@ -257,6 +390,7 @@ StBaselinerPresenter >> initializePresenters [
 			            help: 'Check the baseline again under all its profiles';
 			            action: [ self validateBaseline ];
 			            yourself);
+		           add: undoButton;
 		           yourself.
 	profileList := self newDropList
 		               display: [ :each | each name ];
@@ -270,6 +404,7 @@ StBaselinerPresenter >> initializePresenters [
 		               display: [ :each | self labelOf: each ];
 		               displayIcon: [ :each | self iconOf: each ];
 		               children: [ :each | self childrenOf: each ];
+		               contextMenu: [ self elementMenu ];
 		               yourself.
 	detailsText := self newText
 		               beNotEditable;
@@ -278,7 +413,8 @@ StBaselinerPresenter >> initializePresenters [
 		              beNotEditable;
 		              yourself.
 	summaryLabel := self newLabel.
-	findingTable := self newFindingTable
+	findingTable := self newFindingTable.
+	findingTable contextMenu: [ self findingMenuFor: findingTable selectedItem ]
 ]
 
 { #category : 'initialization' }
@@ -365,6 +501,27 @@ StBaselinerPresenter >> openFileReference: aFileReference [
 		do: [ :error | self inform: error messageText ]
 ]
 
+{ #category : 'actions' }
+StBaselinerPresenter >> previewAndApply: aTransformation [
+	"Show what aTransformation changes and apply it when the user accepts; say why when it does not apply"
+
+	| preview dialog |
+	aTransformation ifNil: [ ^ self ].
+	preview := self instantiate: StBaselinerChangesPresenter.
+	[ preview transformation: aTransformation document: self model ]
+		on: BslTransformationRefused
+		do: [ :error | ^ self inform: error messageText ].
+	dialog := preview asModalWindow
+		          addButton: 'Cancel' do: [ :window | window close ];
+		          addDefaultButton: 'Apply' do: [ :window |
+			          window
+				          beOk;
+				          close ];
+		          yourself.
+	dialog open.
+	dialog isOk ifTrue: [ self applyTransformation: aTransformation ]
+]
+
 { #category : 'accessing' }
 StBaselinerPresenter >> profile [
 	"The profile whose elements the tree shows"
@@ -407,6 +564,23 @@ StBaselinerPresenter >> report [
 	"The report of the last validation"
 
 	^ report
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> request: aString [
+
+	^ self request: aString initialAnswer: ''
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> request: aString initialAnswer: anotherString [
+	"What the user types, or nil when they cancel"
+
+	^ self application newRequest
+		  title: 'Baseliner';
+		  label: aString;
+		  text: anotherString;
+		  openModal
 ]
 
 { #category : 'private - showing' }
@@ -471,6 +645,20 @@ StBaselinerPresenter >> summaryAtLevel: aLevel [
 StBaselinerPresenter >> summaryLabel [
 
 	^ summaryLabel
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> undo [
+	"Take back the last change of the baseline"
+
+	self model undo.
+	self documentChanged
+]
+
+{ #category : 'accessing - presenters' }
+StBaselinerPresenter >> undoButton [
+
+	^ undoButton
 ]
 
 { #category : 'actions' }

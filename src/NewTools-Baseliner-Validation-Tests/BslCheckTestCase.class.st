@@ -49,6 +49,12 @@ BslCheckTestCase >> findingsOfKind: aSymbol inBaseline: aString [
 ]
 
 { #category : 'helpers' }
+BslCheckTestCase >> fixesOf: aFinding [
+
+	^ aFinding fixes collect: [ :each | each description ] as: Array
+]
+
+{ #category : 'helpers' }
 BslCheckTestCase >> reportOf: aDocument [
 
 	^ (BslValidator on: aDocument)

@@ -53,6 +53,16 @@ BslUndeclaredPackageCheckTest >> testARepositoryWithSeveralBaselinesIsNotChecked
 		 in: (self documentOnFileWithBaseline: 'spec package: ''Core''' packages: #( 'Core' 'BaselineOfOther' 'Other' ))) isEmpty
 ]
 
+{ #category : 'tests - fixes' }
+BslUndeclaredPackageCheckTest >> testAnUndeclaredPackageOffersToDeclareIt [
+
+	| finding |
+	finding := (self
+		            findingsOfKind: #undeclaredPackage
+		            in: (self documentOnFileWithBaseline: 'spec package: ''Core''' packages: #( 'Core' 'Core-Experiments' ))) first.
+	self assert: (self fixesOf: finding) equals: #( 'Add the package ''Core-Experiments''' )
+]
+
 { #category : 'tests - class comment' }
 BslUndeclaredPackageCheckTest >> testTheExampleOfTheClassComment [
 

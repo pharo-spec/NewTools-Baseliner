@@ -35,6 +35,29 @@ Repository: `pharo-spec/NewTools-Baseliner`, code in `src`.
   has no block yet, the transformation creates one.
 - Adding inside a helper method is possible when the user names the method explicitly, never by default.
 
+Done (step 4):
+
+- The AST is not rewritten and reformatted: `BslSourceEditor` computes text edits at the positions of the parse
+  tree (replace a literal, add or remove a name in a list, remove a statement or a cascade message with its period
+  or semicolon, append a statement to a block), so the rest of each method keeps its layout and comments.
+- `BslTransformation>>changesIn:` answers the `BslMethodChange`s (old and new source) without applying them: the
+  preview. `BslBaselineDocument>>apply:` applies them and keeps the previous definitions; `undo` restores them. The
+  document forgets its sandbox class and declarations, so they are read again from the new source.
+- Transformations: `BslAddPackage`, `BslRemovePackage`, `BslRenamePackage`, `BslAddRequirement`,
+  `BslRemoveRequirement`, `BslAddGroup`, `BslRemoveGroup`, `BslAddGroupMember`, `BslRemoveGroupMember`,
+  `BslAddProject`, `BslRemoveProject`, `BslSetProjectRepository`, `BslSetProjectLoads`, `BslRemoveObsoleteApi`.
+  They refuse (`BslTransformationRefused`) an undeclared element, a name already taken, a computed list.
+- A requirement left empty is removed, and the `with: [ ]` block of a package with it when nothing else is in it;
+  a group left empty keeps `#(  )`.
+- Fixes attached by the checks: undeclared name (add the package, or drop the name), empty group (remove it),
+  obsolete message (remove it), missing or indirect requirement (add it), unused requirement (remove it), package
+  missing from the repository (remove it), undeclared package (add it). No fix yet for an unpinned project (needs a
+  tag) nor for adding a project for an undeclared name (needs a repository).
+- UI: Undo button, a context menu of fixes on the findings, a context menu of actions on the tree (asking for names
+  with request dialogs), each previewed in `StBaselinerChangesPresenter` (diff) with Apply and Cancel.
+- Validation now requires Transformations; the list of obsolete Metacello selectors moved to
+  `BslDeclaration class>>obsoleteSelectors` (Core), so that Transformations does not need Validation.
+
 ## 3. Profiles
 
 - One profile per platform attribute the baseline mentions in its `for:do:` blocks (the current Pharo, each
@@ -170,8 +193,8 @@ Done (built before the transformations, read-only for now):
   under a summary line ("1 error, 1 warning, 0 infos (level 1)"). Selecting a finding selects its code.
 - Opened with `StBaselinerPresenter openOnClass: BaselineOfFoo` or `openOn: aDocument`; examples
   `exampleWithProblems` and `exampleBaseliner`.
-- Still to add with steps 4 and 5: the element actions (rename, remove, add or remove a requirement), the "Fix"
-  of the findings, Save and Undo.
+- Step 4 added the element actions and the fixes of the findings (context menus), the preview and Undo (see
+  section 2). Still to add with step 5: Save, and the diff of every changed method before saving.
 
 ## 10. Packages and names
 

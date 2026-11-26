@@ -32,6 +32,14 @@ BslEmptyGroupCheckTest >> testAnEmptyGroupIsAWarning [
 	self assert: findings first text equals: 'The group ''G'' includes nothing'
 ]
 
+{ #category : 'tests - fixes' }
+BslEmptyGroupCheckTest >> testAnEmptyGroupOffersToRemoveIt [
+
+	| finding |
+	finding := (self findingsOfKind: #emptyGroup inBaseline: 'spec package: ''UI''. spec group: ''Tests'' with: #(  )') first.
+	self assert: (self fixesOf: finding) equals: #( 'Remove the group ''Tests'' and its uses' )
+]
+
 { #category : 'tests - class comment' }
 BslEmptyGroupCheckTest >> testTheExampleOfTheClassComment [
 

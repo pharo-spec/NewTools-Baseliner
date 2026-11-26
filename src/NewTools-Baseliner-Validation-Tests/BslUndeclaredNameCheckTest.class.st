@@ -35,6 +35,35 @@ BslUndeclaredNameCheckTest >> testAPackageOfAnotherPlatformIsUndeclaredHere [
 	self assert: findings first profiles asArray equals: { BslProfile current }
 ]
 
+{ #category : 'tests - fixes' }
+BslUndeclaredNameCheckTest >> testAnUndeclaredGroupMemberOffersToDeclareOrDropIt [
+
+	| finding |
+	finding := (self
+		            findingsOfKind: #undeclaredName
+		            inBaseline: 'spec package: ''UI''. spec group: ''default'' with: #( ''UI'' ''Model'' )') first.
+	self assert: (self fixesOf: finding) equals: #( 'Add the package ''Model''' 'Remove ''Model'' from the group ''default''' )
+]
+
+{ #category : 'tests - fixes' }
+BslUndeclaredNameCheckTest >> testAnUndeclaredRequirementOffersToDeclareOrDropIt [
+
+	| finding |
+	finding := (self findingsOfKind: #undeclaredName inBaseline: 'spec package: ''UI'' with: [ spec requires: #( ''Model'' ) ]')
+		           first.
+	self assert: (self fixesOf: finding) equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
+]
+
+{ #category : 'tests - fixes' }
+BslUndeclaredNameCheckTest >> testApplyingAFixSolvesTheProblem [
+
+	| document finding |
+	document := self documentWithBaseline: 'spec package: ''UI'' with: [ spec requires: #( ''Model'' ) ]'.
+	finding := (self findingsOfKind: #undeclaredName in: document) first.
+	document apply: finding fixes first.
+	self assert: (self findingsOfKind: #undeclaredName in: document) isEmpty
+]
+
 { #category : 'tests' }
 BslUndeclaredNameCheckTest >> testRequiringAnUndeclaredNameIsAnError [
 

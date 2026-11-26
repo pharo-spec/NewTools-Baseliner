@@ -48,11 +48,13 @@ BslObsoleteMetacelloApiCheck >> check: aValidationContext [
 		aValidationContext addAll: (methodNode sendNodes
 			 select: [ :node | (self obsoleteSelectors includes: node selector) and: [ self isSpecArgument: node receiver in: methodNode ] ]
 			 thenCollect: [ :node |
-				 self
-					 warning: #obsoleteMetacelloAPI
-					 subject: node selector asString
-					 text: ('#{1} does nothing in a baseline any more: remove it' format: { node selector })
-					 at: (BslSourceLocation selector: selector node: node) ]) ].
+				 (self
+					  warning: #obsoleteMetacelloAPI
+					  subject: node selector asString
+					  text: ('#{1} does nothing in a baseline any more: remove it' format: { node selector })
+					  at: (BslSourceLocation selector: selector node: node))
+					 addFix: (BslRemoveObsoleteApi selector: node selector);
+					 yourself ]) ].
 	aValidationContext document selectors do: [ :selector |
 		aValidationContext addAll: ((OCParser parseMethod: (aValidationContext document sourceOf: selector)) sendNodes
 			 select: [ :node | node selector = #packageRepositoryURL ]
@@ -72,8 +74,6 @@ BslObsoleteMetacelloApiCheck >> needsVersion [
 
 { #category : 'checking' }
 BslObsoleteMetacelloApiCheck >> obsoleteSelectors [
-	"The messages MetacelloBaselineConstructor answers only with a notification that they do nothing"
 
-	^ #( #author: #blessing: #description: #timestamp: #versionString: #configuration:with: #file: #operator: #value: #supplyingAnswers:
-	     #for:version: )
+	^ BslDeclaration obsoleteSelectors
 ]

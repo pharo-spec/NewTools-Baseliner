@@ -24,6 +24,15 @@ BslRequirementCheckTest >> defineUiUsingCore [
 	self defineClass: #UiB superclass: #CoreA in: 'UI'
 ]
 
+{ #category : 'tests - fixes' }
+BslRequirementCheckTest >> testAMissingRequirementOffersToAddIt [
+
+	| finding |
+	self defineUiUsingCore.
+	finding := (self findingsOfKind: #missingRequirement inBaseline: 'spec package: ''Core''. spec package: ''UI''') first.
+	self assert: (self fixesOf: finding) equals: #( 'Make ''UI'' require ''Core''' )
+]
+
 { #category : 'tests' }
 BslRequirementCheckTest >> testLevel1DoesNotLookAtTheCode [
 

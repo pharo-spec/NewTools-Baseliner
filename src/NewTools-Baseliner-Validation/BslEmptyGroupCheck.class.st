@@ -44,5 +44,7 @@ BslEmptyGroupCheck >> check: aValidationContext [
 
 	aValidationContext loadableSpecs select: [ :spec | spec isGroupSpec and: [ spec includes isEmpty ] ] thenDo: [ :group |
 		aValidationContext add:
-			(BslFinding warningKind: #emptyGroup subject: group name text: ('The group ''{1}'' includes nothing' format: { group name })) ]
+			((BslFinding warningKind: #emptyGroup subject: group name text: ('The group ''{1}'' includes nothing' format: { group name }))
+				 addFix: (BslRemoveGroup name: group name);
+				 yourself) ]
 ]

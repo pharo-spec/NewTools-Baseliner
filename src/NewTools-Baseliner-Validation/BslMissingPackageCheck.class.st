@@ -60,10 +60,12 @@ BslMissingPackageCheck >> check: aValidationContext [
 BslMissingPackageCheck >> findingForUnloaded: aPackageName in: aCollectionOfNamesOrNil [
 
 	(aCollectionOfNamesOrNil isNotNil and: [ (aCollectionOfNamesOrNil includes: aPackageName) not ]) ifTrue: [
-		^ BslFinding
-			  errorKind: #missingPackage
-			  subject: aPackageName
-			  text: ('The package ''{1}'' is declared but is not in the repository' format: { aPackageName }) ].
+		^ (BslFinding
+			   errorKind: #missingPackage
+			   subject: aPackageName
+			   text: ('The package ''{1}'' is declared but is not in the repository' format: { aPackageName }))
+			  addFix: (BslRemovePackage name: aPackageName);
+			  yourself ].
 	^ BslFinding
 		  infoKind: #unloadedPackage
 		  subject: aPackageName

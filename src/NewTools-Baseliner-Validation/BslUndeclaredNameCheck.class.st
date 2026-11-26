@@ -51,13 +51,25 @@ BslUndeclaredNameCheck >> check: aValidationContext [
 	aValidationContext loadableSpecs do: [ :spec |
 		(self namesUsedBy: spec) do: [ :name |
 			(aValidationContext version packageNamed: name ifAbsent: [ nil ]) ifNil: [
-				aValidationContext add: (BslFinding
-					 errorKind: #undeclaredName
-					 subject: spec name
-					 text: ('''{1}'' {2} ''{3}'', which the baseline does not declare' format: {
-						  spec name.
-						  (spec isGroupSpec
-							   ifTrue: [ 'includes' ]
-							   ifFalse: [ 'requires' ]).
-						  name })) ] ] ]
+				aValidationContext add: ((BslFinding
+					  errorKind: #undeclaredName
+					  subject: spec name
+					  text: ('''{1}'' {2} ''{3}'', which the baseline does not declare' format: {
+						   spec name.
+						   (spec isGroupSpec
+							    ifTrue: [ 'includes' ]
+							    ifFalse: [ 'requires' ]).
+						   name }))
+						 addFix: (BslAddPackage name: name);
+						 addFix: (self fixDropping: name from: spec);
+						 yourself) ] ] ]
+]
+
+{ #category : 'private' }
+BslUndeclaredNameCheck >> fixDropping: aName from: aSpec [
+	"The transformation removing aName from the requirements of the package aSpec, or from the members of the group aSpec"
+
+	^ aSpec isGroupSpec
+		  ifTrue: [ BslRemoveGroupMember group: aSpec name member: aName ]
+		  ifFalse: [ BslRemoveRequirement package: aSpec name requirement: aName ]
 ]

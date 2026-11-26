@@ -84,6 +84,14 @@ BslDeclaration class >> node: aMessageNode selector: aSelector attributeLevels: 
 		  yourself
 ]
 
+{ #category : 'accessing' }
+BslDeclaration class >> obsoleteSelectors [
+	"The messages MetacelloBaselineConstructor answers only with a notification that they do nothing"
+
+	^ #( #author: #blessing: #description: #timestamp: #versionString: #configuration:with: #file: #operator: #value: #supplyingAnswers:
+	     #for:version: )
+]
+
 { #category : 'testing' }
 BslDeclaration >> appliesTo: aProfile [
 	"Whether the constructor runs me under aProfile: each for:do: block I am in has an attribute of aProfile"

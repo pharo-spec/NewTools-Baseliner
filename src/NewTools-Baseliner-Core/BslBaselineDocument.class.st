@@ -20,11 +20,13 @@ BslBaselineDocument exampleMetacelloCurrentVersion
 
 1. Created by `onClass:` (an installed `BaselineOf`), `onTonelFile:` (a `.class.st` file) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
 2. Asked for its `selectors`, `sourceOf:`, `baselineSelector`, `mentionedAttributes`, `profiles`, and `versionFor:` a profile or `currentVersion`.
-3. `origin` (a `BslOrigin`) tells where saving writes it back.
+3. Changed by `apply:` a transformation (`BslTransformation`, the fixes of the findings and the actions of the Baseliner), and changed back by `undo`; `appliedTransformations` and `canUndo` tell what can be undone.
+4. `origin` (a `BslOrigin`) tells where saving writes it back.
 
 ## Implementation Notes
 
-- `baselineClass` is computed once and cached: reading the sandbox compiles every method.
+- `baselineClass` and the declarations are computed once and cached: reading the sandbox compiles every method. `apply:` and `undo` replace my definitions and forget both, so they are read again from the new source.
+- My history keeps the previous definitions of each applied transformation: undo restores them, it does not compute an inverse transformation.
 - Only the instance side methods of the baseline class count (`methodDefinitions`); the extensions its package makes to other classes are left out, as the sandbox does.
 - `mentionedAttributes` reads only literal attributes of `for:do:` (a symbol or an array of symbols).
 "
@@ -35,7 +37,8 @@ Class {
 		'definitions',
 		'origin',
 		'baselineClass',
-		'collector'
+		'collector',
+		'history'
 	],
 	#category : 'NewTools-Baseliner-Core',
 	#package : 'NewTools-Baseliner-Core'
@@ -212,6 +215,23 @@ BaselineOfDemo >> baseline: spec [
 ' withUnixLineEndings
 ]
 
+{ #category : 'editing' }
+BslBaselineDocument >> appliedTransformations [
+	"The transformations applied to me and not undone, the oldest first"
+
+	^ self history collect: [ :each | each key ]
+]
+
+{ #category : 'editing' }
+BslBaselineDocument >> apply: aTransformation [
+	"Change my method sources as aTransformation says (changesIn:), and keep it in my history so that undo can take it back. The transformation signals an error, and nothing changes, when it does not apply"
+
+	| changes |
+	changes := aTransformation changesIn: self.
+	self history addLast: aTransformation -> definitions.
+	self setDefinitions: (definitions collect: [ :each | self definition: each changedBy: changes ])
+]
+
 { #category : 'private' }
 BslBaselineDocument >> attributesIn: aLiteral [
 	"The first argument of a for:do: is one attribute or an array of them"
@@ -242,6 +262,12 @@ BslBaselineDocument >> baselineSelector [
 		   detect: [ :each | (OCParser parseMethod: each source) hasPragmaNamed: #baseline ]
 		   ifNone: [ BslInvalidBaseline signal: ('{1} has no method with the <baseline> pragma' format: { self baselineClassName }) ])
 		  selector
+]
+
+{ #category : 'editing' }
+BslBaselineDocument >> canUndo [
+
+	^ self history isNotEmpty
 ]
 
 { #category : 'accessing' }
@@ -291,10 +317,35 @@ BslBaselineDocument >> declarationsNamed: aString in: aProfile [
 	^ (self declarationsIn: aProfile) select: [ :each | each name = aString ]
 ]
 
+{ #category : 'private - editing' }
+BslBaselineDocument >> definition: aDefinition changedBy: aCollectionOfChanges [
+	"aDefinition, or a copy with the new source of the change of its method when there is one"
+
+	(aDefinition isMethodDefinition and: [
+		 aDefinition classIsMeta not and: [ aDefinition className = self classDefinition className ] ]) ifFalse: [ ^ aDefinition ].
+	^ aCollectionOfChanges
+		  detect: [ :each | each selector = aDefinition selector ]
+		  ifFound: [ :change |
+			  MCMethodDefinition
+				  className: aDefinition className
+				  classIsMeta: false
+				  selector: aDefinition selector
+				  category: aDefinition category
+				  timeStamp: aDefinition timeStamp
+				  source: change newSource ]
+		  ifNone: [ aDefinition ]
+]
+
 { #category : 'accessing' }
 BslBaselineDocument >> definitions [
 
 	^ definitions
+]
+
+{ #category : 'private - editing' }
+BslBaselineDocument >> history [
+
+	^ history ifNil: [ history := OrderedCollection new ]
 ]
 
 { #category : 'profiles' }
@@ -365,6 +416,15 @@ BslBaselineDocument >> selectors [
 	^ self methodDefinitions collect: [ :each | each selector ]
 ]
 
+{ #category : 'private - editing' }
+BslBaselineDocument >> setDefinitions: aCollection [
+	"Take aCollection as my definitions, and forget what I read from the previous ones: the sandbox class and the declarations are read again from the new source when asked"
+
+	definitions := aCollection asArray.
+	baselineClass := nil.
+	collector := nil
+]
+
 { #category : 'initialization' }
 BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
 
@@ -378,6 +438,14 @@ BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
 BslBaselineDocument >> sourceOf: aSelector [
 
 	^ (self methodDefinitions detect: [ :each | each selector = aSelector ] ifNone: [ NotFound signalFor: aSelector ]) source
+]
+
+{ #category : 'editing' }
+BslBaselineDocument >> undo [
+	"Take back the last transformation applied; do nothing when there is none"
+
+	self canUndo ifFalse: [ ^ self ].
+	self setDefinitions: self history removeLast value
 ]
 
 { #category : 'reading' }

@@ -53,10 +53,12 @@ BslUnusedRequirementCheck >> check: aValidationContext [
 				 (aValidationContext code includesPackage: required) and: [
 					 (aValidationContext code doesPackage: spec name use: required) not ] ]
 			 thenCollect: [ :required |
-				 BslFinding
-					 infoKind: #unusedRequirement
-					 subject: spec name
-					 text: ('''{1}'' requires ''{2}'' but its code does not use it' format: {
-						  spec name.
-						  required }) ]) ]
+				 (BslFinding
+					  infoKind: #unusedRequirement
+					  subject: spec name
+					  text: ('''{1}'' requires ''{2}'' but its code does not use it' format: {
+						   spec name.
+						   required }))
+					 addFix: (BslRemoveRequirement package: spec name requirement: required);
+					 yourself ]) ]
 ]

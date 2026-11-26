@@ -56,6 +56,16 @@ BslMissingPackageCheckTest >> testAPackageMissingFromTheRepositoryIsAnError [
 	self assert: findings first text equals: 'The package ''Core-Tets'' is declared but is not in the repository'
 ]
 
+{ #category : 'tests - fixes' }
+BslMissingPackageCheckTest >> testAPackageMissingFromTheRepositoryOffersToRemoveIt [
+
+	| finding |
+	finding := ((self reportOf:
+		             (self documentOnFileWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets''' packages: #( 'Core' )))
+		            findingsOfKind: #missingPackage) first.
+	self assert: (self fixesOf: finding) equals: #( 'Remove the package ''Core-Tets'' and its uses' )
+]
+
 { #category : 'tests' }
 BslMissingPackageCheckTest >> testAPackageNotLoadedFromAnUnknownRepositoryIsAnInfo [
 

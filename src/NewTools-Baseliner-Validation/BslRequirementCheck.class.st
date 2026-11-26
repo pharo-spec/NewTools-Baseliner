@@ -61,27 +61,32 @@ BslRequirementCheck >> check: aValidationContext [
 { #category : 'checking' }
 BslRequirementCheck >> findingFor: aPackageSpec using: aPackageName in: aValidationContext [
 
-	| reasons through |
+	| reasons through finding |
 	reasons := self reasonsText: (aValidationContext code reasonsOf: aPackageSpec name on: aPackageName).
 	through := (self directRequirementsOf: aPackageSpec in: aValidationContext)
 		           detect: [ :each |
 		           (self allRequirementsOf: (aValidationContext version packageNamed: each) in: aValidationContext) includes:
 			           aPackageName ]
 		           ifNone: [ nil ].
-	through ifNil: [
-		^ BslFinding
-			  errorKind: #missingRequirement
-			  subject: aPackageSpec name
-			  text: ('''{1}'' uses ''{2}'' ({3}) but does not require it' format: {
-				   aPackageSpec name.
-				   aPackageName.
-				   reasons }) ].
-	^ BslFinding
-		  warningKind: #indirectRequirement
-		  subject: aPackageSpec name
-		  text: ('''{1}'' uses ''{2}'' ({3}) but requires it only through ''{4}'': require it directly' format: {
-			   aPackageSpec name.
-			   aPackageName.
-			   reasons.
-			   through })
+	finding := through
+		           ifNil: [
+			           BslFinding
+				           errorKind: #missingRequirement
+				           subject: aPackageSpec name
+				           text: ('''{1}'' uses ''{2}'' ({3}) but does not require it' format: {
+					            aPackageSpec name.
+					            aPackageName.
+					            reasons }) ]
+		           ifNotNil: [
+			           BslFinding
+				           warningKind: #indirectRequirement
+				           subject: aPackageSpec name
+				           text: ('''{1}'' uses ''{2}'' ({3}) but requires it only through ''{4}'': require it directly' format: {
+					            aPackageSpec name.
+					            aPackageName.
+					            reasons.
+					            through }) ].
+	^ finding
+		  addFix: (BslAddRequirement package: aPackageSpec name requirement: aPackageName);
+		  yourself
 ]

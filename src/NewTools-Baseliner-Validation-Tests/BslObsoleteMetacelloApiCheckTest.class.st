@@ -34,6 +34,14 @@ BslObsoleteMetacelloApiCheckTest >> testAnObsoleteMessageIsAWarning [
 	self assert: (findings first location textIn: document) equals: 'author: ''me'''
 ]
 
+{ #category : 'tests - fixes' }
+BslObsoleteMetacelloApiCheckTest >> testAnObsoleteMessageOffersToRemoveIt [
+
+	| finding |
+	finding := (self findingsOfKind: #obsoleteMetacelloAPI inBaseline: 'spec author: ''me''. spec package: ''UI''') first.
+	self assert: (self fixesOf: finding) equals: #( 'Remove the obsolete message author:' )
+]
+
 { #category : 'tests' }
 BslObsoleteMetacelloApiCheckTest >> testObsoleteMessagesInAHelperAreFound [
 

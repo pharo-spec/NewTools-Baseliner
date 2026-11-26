@@ -50,6 +50,18 @@ BslUnusedRequirementCheckTest >> testAUsedRequirementIsFine [
 			 (self documentWithBaseline: 'spec package: ''Core''. spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ]')) isEmpty
 ]
 
+{ #category : 'tests - fixes' }
+BslUnusedRequirementCheckTest >> testAnUnusedRequirementOffersToRemoveIt [
+
+	| finding |
+	self defineClass: #CoreA in: 'Core'.
+	self defineClass: #UiB in: 'UI'.
+	finding := (self
+		            findingsOfKind: #unusedRequirement
+		            inBaseline: 'spec package: ''Core''. spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ]') first.
+	self assert: (self fixesOf: finding) equals: #( 'Remove the requirement of ''UI'' on ''Core''' )
+]
+
 { #category : 'tests' }
 BslUnusedRequirementCheckTest >> testRequiringAGroupOrAProjectIsNotChecked [
 	"Requiring a group or a project is a way to load it first, its packages are not all meant to be used"

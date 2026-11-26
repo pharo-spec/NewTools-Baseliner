@@ -25,6 +25,12 @@ StBaselinerPresenterTest >> declarations [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> elementNamed: aName [
+
+	^ (#( #projects #packages #groups ) flatCollect: [ :each | presenter elementsIn: each ]) detect: [ :each | each name = aName ]
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> findingKinds [
 
 	^ presenter findingTable items collect: [ :each | each kind ] as: Array
@@ -65,6 +71,42 @@ StBaselinerPresenterTest >> testAProfileThatCannotBeReadShowsNoElement [
 	presenter model: (self documentWithBaseline: 'spec package: ''X''. spec group: ''X'' with: #( ''A'' )').
 	self assert: self packageNames isEmpty.
 	self assert: (self findingKinds includes: #unreadableBaseline)
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testAnActionAsksWhatItNeeds [
+
+	| action transformation |
+	action := (presenter actionsFor: (self elementNamed: 'UI')) detect: [ :each | each key = 'Rename...' ].
+	transformation := SpWindowSimulateOpenModal
+		                  value: [ :dialog |
+			                  dialog presenter text: 'Kernel-UI'.
+			                  dialog beOk ]
+		                  during: [ action value value ].
+	self assert: transformation description equals: 'Rename the package ''UI'' to ''Kernel-UI'''
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testAnActionWithoutInputGivesItsTransformation [
+
+	| action |
+	action := (presenter actionsFor: (self elementNamed: 'UI')) detect: [ :each | each key = 'Remove the requirement on ''Core''' ].
+	self assert: action value value description equals: 'Remove the requirement of ''UI'' on ''Core'''
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testApplyingATransformationShowsTheChangedMethod [
+
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: presenter sourceCode text asString equals: (presenter model sourceOf: #baseline:) asString
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testApplyingATransformationUpdatesTheTreeAndTheFindings [
+
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: self packageNames equals: #( 'Core' 'UI' 'Model' ).
+	self deny: (self findingKinds includes: #undeclaredName)
 ]
 
 { #category : 'tests' }
@@ -124,6 +166,37 @@ StBaselinerPresenterTest >> testSelectingAnElementShowsItsDeclaration [
 	self assert: presenter sourceCode selectionInterval equals: location interval
 ]
 
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheActionsOfACategory [
+
+	self assert: ((presenter actionsFor: #packages) collect: [ :each | each key ] as: Array) equals: #( 'Add a package...' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheActionsOfAGroup [
+
+	self
+		assert: ((presenter actionsFor: (self elementNamed: 'default')) collect: [ :each | each key ] as: Array)
+		equals: #( 'Add a member...' 'Remove the member ''UI''' 'Remove the group' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheActionsOfAPackage [
+
+	self
+		assert: ((presenter actionsFor: (self elementNamed: 'UI')) collect: [ :each | each key ] as: Array)
+		equals: #( 'Rename...' 'Add a requirement...' 'Remove the requirement on ''Core''' 'Remove the requirement on ''Model'''
+			   'Remove the package' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheActionsOfAProject [
+
+	self
+		assert: ((presenter actionsFor: (self elementNamed: 'Clap')) collect: [ :each | each key ] as: Array)
+		equals: #( 'Set the repository...' 'Set what it loads...' 'Remove the project' )
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheErrorsComeFirst [
 
@@ -135,6 +208,30 @@ StBaselinerPresenterTest >> testTheErrorsComeFirst [
 StBaselinerPresenterTest >> testTheFindingsAreShown [
 
 	self assert: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
+
+	| finding |
+	finding := presenter findingTable items detect: [ :each | each kind = #undeclaredName ].
+	self
+		assert: ((presenter findingMenuFor: finding) menuGroups first menuItems collect: [ :each | each name ] as: Array)
+		equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testThePreviewAppliesTheTransformationWhenAccepted [
+
+	SpWindowSimulateOpenModal value: [ :dialog | dialog beOk ] during: [ presenter previewAndApply: (BslAddPackage name: 'Model') ].
+	self assert: self packageNames equals: #( 'Core' 'UI' 'Model' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testThePreviewChangesNothingWhenCancelled [
+
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter previewAndApply: (BslAddPackage name: 'Model') ].
+	self deny: presenter model canUndo
 ]
 
 { #category : 'tests' }
@@ -177,4 +274,23 @@ StBaselinerPresenterTest >> testTheTreeShowsTheElementsOfTheProfile [
 	self assert: self packageNames equals: #( 'Core' 'UI' ).
 	self assert: ((presenter elementsIn: #projects) collect: [ :each | each name ] as: Array) equals: #( 'Clap' ).
 	self assert: ((presenter elementsIn: #groups) collect: [ :each | each name ] as: Array) equals: #( 'default' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheUndoButtonIsEnabledWhenThereIsSomethingToUndo [
+
+	self deny: presenter undoButton isEnabled.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: presenter undoButton isEnabled.
+	presenter undo.
+	self deny: presenter undoButton isEnabled
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
+
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	presenter undo.
+	self assert: self packageNames equals: #( 'Core' 'UI' ).
+	self assert: (self findingKinds includes: #undeclaredName)
 ]

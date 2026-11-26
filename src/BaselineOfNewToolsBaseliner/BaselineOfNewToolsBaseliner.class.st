@@ -20,16 +20,25 @@ BaselineOfNewToolsBaseliner >> baseline: spec [
 		spec
 			package: 'NewTools-Baseliner-Core';
 			package: 'NewTools-Baseliner-Core-Tests' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ];
-			package: 'NewTools-Baseliner-Validation' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ];
+			package: 'NewTools-Baseliner-Transformations' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ];
+			package: 'NewTools-Baseliner-Transformations-Tests' with: [
+				spec requires:
+					#( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation'
+					   'NewTools-Baseliner-Core-Tests' ) ];
+			package: 'NewTools-Baseliner-Validation'
+			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' ) ];
 			package: 'NewTools-Baseliner-Validation-Tests'
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' 'NewTools-Baseliner-Core-Tests' ) ];
-			package: 'NewTools-Baseliner-UI' with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' ) ];
-			package: 'NewTools-Baseliner-UI-Tests'
-			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-UI' 'NewTools-Baseliner-Core-Tests' ) ].
+			package: 'NewTools-Baseliner-UI'
+			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation' ) ];
+			package: 'NewTools-Baseliner-UI-Tests' with: [
+				spec requires:
+					#( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-UI' 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Transformations' ) ].
 		spec
-			group: 'Core' with: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' );
+			group: 'Core' with: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation' );
 			group: 'UI' with: #( 'NewTools-Baseliner-UI' );
-			group: 'Tests' with: #( 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Validation-Tests'
+			group: 'Tests'
+			with: #( 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Transformations-Tests' 'NewTools-Baseliner-Validation-Tests'
 				   'NewTools-Baseliner-UI-Tests' );
 			group: 'default' with: #( 'Core' 'UI' 'Tests' ) ]
 ]
