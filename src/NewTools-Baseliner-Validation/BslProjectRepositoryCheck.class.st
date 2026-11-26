@@ -1,14 +1,15 @@
 "
 I report the dependent projects whose loaded code can change from one load to the next:
 - a project without repository (warning `#projectWithoutRepository`): Metacello can only use a project already registered in the image, and the load fails in a fresh image;
-- a project loaded from a git host (GitHub, GitLab, Bitbucket) on a branch, or without any version (warning `#unpinnedProject`): each load takes the commit the branch points at that day, so a load that worked yesterday can break today.
+- a project loaded from a git host (GitHub, GitLab, Bitbucket) on a branch, on a range of versions, or without any version (warning `#unpinnedProject`): each load takes the commit the branch points at that day, or the newest tag the range matches (`v1.x` or `v1.x.x` load `v1.3.0` once it is released), so a load that worked yesterday can break today.
 
-A version is pinned when it is a tag (`v1.2.0`), a range of tags (`v1.x.x`) or a commit.
+A version is pinned only when it is a tag (`v1.2.0`, `v1.2.0-beta.1`) or a commit: a range of tags (`v1.x`, `v1.x.x`, `v1.*`) is not.
 
 For example:
 
 ```
 spec baseline: 'Bloc' with: [ spec repository: 'github://pharo-graphics/Bloc:master/src' ].
+spec baseline: 'Toplo' with: [ spec repository: 'github://pharo-graphics/Toplo:v1.x.x/src' ].
 spec baseline: 'Clap' with: [ spec repository: 'github://pharo-contributions/clap-st/src' ].
 spec baseline: 'Roassal' with: [ spec loads: #( 'Core' ) ].
 spec baseline: 'Microdown' with: [ spec repository: 'github://pillar-markup/Microdown:v2.4.1/src' ]
@@ -16,6 +17,7 @@ spec baseline: 'Microdown' with: [ spec repository: 'github://pillar-markup/Micr
 
 I report:
 - `The project 'Bloc' follows the branch 'master' of github://pharo-graphics/Bloc:master/src: pin a version, for example a tag such as v1.2.0`
+- `The project 'Toplo' follows the versions v1.x.x of github://pharo-graphics/Toplo:v1.x.x/src: each load can take a newer one; pin a version, for example a tag such as v1.2.0`
 - `The project 'Clap' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example a tag such as v1.2.0`
 - `The project 'Roassal' has no repository: Metacello loads it only if it is already registered in the image`
 
@@ -51,6 +53,7 @@ Class {
 BslProjectRepositoryCheck class >> demoDeclarations [
 
 	^ 'spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:master/src'' ].
+		spec baseline: ''Toplo'' with: [ spec repository: ''github://pharo-graphics/Toplo:v1.x.x/src'' ].
 		spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st/src'' ].
 		spec baseline: ''Roassal'' with: [ spec loads: #( ''Core'' ) ].
 		spec baseline: ''Microdown'' with: [ spec repository: ''github://pillar-markup/Microdown:v2.4.1/src'' ]'
@@ -77,26 +80,9 @@ BslProjectRepositoryCheck >> check: aValidationContext [
 { #category : 'checking' }
 BslProjectRepositoryCheck >> checkRepository: aDescription of: aString in: aValidationContext [
 
-	| version |
 	(self isGitHosted: aDescription) ifFalse: [ ^ self ].
-	version := self versionIn: aDescription.
-	version
-		ifNil: [
-			aValidationContext add: (BslFinding
-				 warningKind: #unpinnedProject
-				 subject: aString
-				 text: ('The project ''{1}'' is loaded from {2}, which names no version: pin one, for example a tag such as v1.2.0' format: {
-					  aString.
-					  aDescription })) ]
-		ifNotNil: [
-			(self isPinned: version) ifFalse: [
-				aValidationContext add: (BslFinding
-					 warningKind: #unpinnedProject
-					 subject: aString
-					 text: ('The project ''{1}'' follows the branch ''{2}'' of {3}: pin a version, for example a tag such as v1.2.0' format: {
-						  aString.
-						  version.
-						  aDescription })) ] ]
+	(self unpinnedTextFor: (self versionIn: aDescription) of: aString in: aDescription) ifNotNil: [ :text |
+		aValidationContext add: (BslFinding warningKind: #unpinnedProject subject: aString text: text) ]
 ]
 
 { #category : 'private' }
@@ -107,9 +93,37 @@ BslProjectRepositoryCheck >> isGitHosted: aDescription [
 
 { #category : 'private' }
 BslProjectRepositoryCheck >> isPinned: aVersion [
-	"A tag such as v1.2.0, a range of tags such as v1.x.x, or a commit"
+	"A tag such as v1.2.0 or v1.2.0-beta.1, or a commit: what is loaded is always the same"
 
-	^ (aVersion matchesRegex: 'v?\d+(\.(\d+|x|\*))*([-+][\w.]+)?') or: [ aVersion matchesRegex: '[0-9a-f]{7,40}' ]
+	^ (aVersion matchesRegex: 'v?\d+(\.\d+)*([-+][\w.]+)?') or: [ aVersion matchesRegex: '[0-9a-f]{7,40}' ]
+]
+
+{ #category : 'private' }
+BslProjectRepositoryCheck >> isRange: aVersion [
+	"A range of tags such as v1.x, v1.x.x or v1.*: Metacello loads the newest tag it matches at the time of the load"
+
+	^ aVersion matchesRegex: 'v?\d+(\.(\d+|x|\*))*'
+]
+
+{ #category : 'private' }
+BslProjectRepositoryCheck >> unpinnedTextFor: aVersionOrNil of: aString in: aDescription [
+	"Why the project aString loaded from aDescription is not pinned, or nil when it is"
+
+	aVersionOrNil ifNil: [
+		^ 'The project ''{1}'' is loaded from {2}, which names no version: pin one, for example a tag such as v1.2.0' format: {
+			  aString.
+			  aDescription } ].
+	(self isPinned: aVersionOrNil) ifTrue: [ ^ nil ].
+	(self isRange: aVersionOrNil) ifTrue: [
+		^ 'The project ''{1}'' follows the versions {2} of {3}: each load can take a newer one; pin a version, for example a tag such as v1.2.0'
+			  format: {
+				  aString.
+				  aVersionOrNil.
+				  aDescription } ].
+	^ 'The project ''{1}'' follows the branch ''{2}'' of {3}: pin a version, for example a tag such as v1.2.0' format: {
+		  aString.
+		  aVersionOrNil.
+		  aDescription }
 ]
 
 { #category : 'private' }
