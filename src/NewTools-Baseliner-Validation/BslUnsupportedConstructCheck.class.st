@@ -1,12 +1,39 @@
 "
-I report the code of the declaration methods that the Baseliner can read but not transform (warning `#unsupportedConstruct`): `includes:` on a package, computed arguments (`spec package: self coreName`), questions to the image (`Smalltalk`, `classNamed:`, the queries of `MetacelloMVSBaselineSandbox>>imageQueries`), control flow (`ifTrue:`, `do:`), and `import:`.
+I report the code of the declaration methods that Metacello runs but that the Baseliner can read and not transform (warning `#unsupportedConstruct`):
+- `includes:` on a package, which the Baseliner does not support (it should be dropped from Metacello);
+- computed arguments, where a name or a list is the result of an expression rather than a literal;
+- questions to the image (`Smalltalk`, `SystemVersion`, `classNamed:`..., the queries of `MetacelloMVSBaselineSandbox>>imageQueries`), which make the declarations depend on the image that loads the baseline;
+- control flow (`ifTrue:`, `do:`...), which makes declarations conditional or repeated;
+- `import:`.
 
-The methods the doits run are not looked at: they run at load time and may contain any code.
+The validator still reads such a baseline, since the constructor runs all of it. But a transformation cannot safely rewrite these places, and refuses to touch them.
 
-See `BslCheck` for how checks are run.
+For example:
+
+```
+spec package: 'Core' with: [ spec includes: #( 'Core-Extensions' ) ].
+spec package: 'Core-Extensions'.
+spec package: ('Core-Pharo{1}' format: #( 15 )).
+(Smalltalk includesKey: #RSCanvas) ifTrue: [ spec package: 'Core-Roassal' ]
+```
+
+I report, in the order of the source:
+- `includes: is not supported: declare a requires: in the other direction` (here, `Core-Extensions` requires `Core`)
+- `The argument of package: is computed, so it can be read but not changed: ('Core-Pharo{1}' format: #( 15 ))`
+- `The baseline asks the image (Smalltalk): what it declares depends on the image that loads it`
+- `ifTrue: makes the declarations depend on a condition: they can be read but not changed`
+
+The fix is to write the declarations with literals, and to replace questions to the image by `for:do:` blocks on platform attributes (`spec for: #'pharo15.x' do: [ ... ]`).
+
+## Examples
+
+```
+BslUnsupportedConstructCheck exampleProblem
+```
 
 ## Design Rationale
 
+- The methods the doits run are not looked at: they run at load time and may contain any code.
 - A brace array of literals (`{ 'A'. 'B' }`) counts as a literal: it reads and rewrites as one. The attributes of `for:do:` must be a real literal, since `BslDeclarationCollector` reads them only so.
 
 "
@@ -17,6 +44,15 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslUnsupportedConstructCheck class >> demoDeclarations [
+
+	^ 'spec package: ''Core'' with: [ spec includes: #( ''Core-Extensions'' ) ].
+		spec package: ''Core-Extensions''.
+		spec package: (''Core-Pharo{1}'' format: #( 15 )).
+		(Smalltalk includesKey: #RSCanvas) ifTrue: [ spec package: ''Core-Roassal'' ]'
+]
 
 { #category : 'checking' }
 BslUnsupportedConstructCheck >> check: aValidationContext [
@@ -36,7 +72,7 @@ BslUnsupportedConstructCheck >> computedArgumentOf: aMessageNode [
 	^ positions
 		  detect: [ :index | (self isLiteral: (aMessageNode arguments at: index) in: aMessageNode) not ]
 		  ifFound: [ :index |
-			  aMessageNode selector asString -> ('The argument of {1} is computed ({2}): it can be read but not changed' format: {
+			  aMessageNode selector asString -> ('The argument of {1} is computed, so it can be read but not changed: {2}' format: {
 				   aMessageNode selector.
 				   ((aMessageNode arguments at: index) sourceCode contractTo: 60) }) ]
 		  ifNone: [ nil ]

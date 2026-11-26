@@ -1,9 +1,26 @@
 "
-I report a group that includes nothing (warning `#emptyGroup`): loading it loads nothing, which is rarely what was meant.
+I report a group that includes nothing (warning `#emptyGroup`): loading it loads nothing, which is rarely what was meant. It is often a group whose members were removed or renamed, or one waiting for packages never added.
 
-I do not report unused groups: groups such as `Tests` are loaded from outside the baseline, so a group no other declaration names is normal.
+For example:
 
-See `BslCheck` for how checks are run.
+```
+spec package: 'Core'.
+spec group: 'Tests' with: #(  )
+```
+
+I report `The group 'Tests' includes nothing`.
+
+The fix is to add the members to the group, or to remove it (and the places that load it).
+
+## Examples
+
+```
+BslEmptyGroupCheck exampleProblem
+```
+
+## Design Rationale
+
+- I do not report unused groups: groups such as `Tests` are loaded from outside the baseline (`Metacello new ... load: 'Tests'`), so a group no other declaration names is normal.
 
 "
 Class {
@@ -13,6 +30,13 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslEmptyGroupCheck class >> demoDeclarations [
+
+	^ 'spec package: ''Core''.
+		spec group: ''Tests'' with: #(  )'
+]
 
 { #category : 'checking' }
 BslEmptyGroupCheck >> check: aValidationContext [

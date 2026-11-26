@@ -63,3 +63,11 @@ BslMissingDoItCheckTest >> testAMissingDoItOfTheBaselineIsAnError [
 		assert: (self textsOf: findings)
 		equals: #( 'The pre load doit #beforeAll of ''BaselineOfProbe'' is not a method of the baseline' )
 ]
+
+{ #category : 'tests - class comment' }
+BslMissingDoItCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslMissingDoItCheck)
+		equals: #( 'The post load doit #registerTools of ''UI'' is not a method of the baseline' )
+]

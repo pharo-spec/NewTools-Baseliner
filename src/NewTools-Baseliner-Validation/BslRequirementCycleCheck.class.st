@@ -1,9 +1,28 @@
 "
-I report packages that require, and groups that include, each other in a loop (error `#requirementCycle`). Metacello reads such a baseline but cannot order the packages to load them.
+I report packages that require, and groups that include, each other in a loop (error `#requirementCycle`).
 
-Each cycle is reported once, starting at its smallest name, on that name.
+Metacello reads such a baseline but cannot compute the order in which to load the packages: it fails at load time with ""Apparent loop"". A cycle can go through groups, since requiring a group requires its members.
 
-See `BslCheck` for how checks are run.
+For example:
+
+```
+spec package: 'Core' with: [ spec requires: #( 'UI' ) ].
+spec package: 'UI' with: [ spec requires: #( 'Core' ) ]
+```
+
+I report `Requirement cycle: Core -> UI -> Core`.
+
+The fix is to remove one requirement of the loop: usually the one going from a lower layer (`Core`) to a higher one (`UI`), moving the code that needs it into the higher layer.
+
+## Examples
+
+```
+BslRequirementCycleCheck exampleProblem
+```
+
+## Design Rationale
+
+- Each cycle is reported once, starting at its smallest name and on that name, whatever package the walk started from: the same baseline always gives the same finding.
 
 ## Implementation Notes
 
@@ -23,6 +42,13 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslRequirementCycleCheck class >> demoDeclarations [
+
+	^ 'spec package: ''Core'' with: [ spec requires: #( ''UI'' ) ].
+		spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ]'
+]
 
 { #category : 'checking' }
 BslRequirementCycleCheck >> addCycle: aCollection [

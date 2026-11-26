@@ -55,6 +55,14 @@ BslConflictingDeclarationCheckTest >> testDeclaringAPackageTwiceIsFine [
 		 inBaseline: 'spec package: ''X''. spec package: ''X'' with: [ spec requires: #( ''Y'' ) ]. spec package: ''Y''') isEmpty
 ]
 
+{ #category : 'tests - class comment' }
+BslConflictingDeclarationCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslConflictingDeclarationCheck)
+		equals: #( '''Clap'' is declared both as a project and as a package' )
+]
+
 { #category : 'tests' }
 BslConflictingDeclarationCheckTest >> testTheFindingPointsAtTheSecondDeclaration [
 

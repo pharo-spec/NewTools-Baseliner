@@ -4,13 +4,14 @@ I am the root of the checks of the validator: each subclass looks for one kind o
 ## Examples
 
 ```
-BslCheck exampleFindingsOfOneCheck
+BslCheck exampleProblem
 ```
 
 ## Design Rationale
 
 - One class per problem kind: a check can be run alone (`BslValidator>>checks:`), tested alone, and given fixes later.
 - A check reads either the version spec the constructor builds, which knows what Metacello understood, or the source, which knows where things are written and what the constructor forgets (the kind a name was first declared with, the code that is not a declaration). `needsVersion` says which; the validator does not run a check needing the version under a profile where the baseline cannot be read.
+- Each subclass shows its problem in its class comment: a baseline that has it and the findings it gives, which `exampleProblem` runs (from `demoDeclarations`).
 - Shared helpers to walk the declaration methods and build findings are here, private.
 
 ## Usage
@@ -33,14 +34,28 @@ BslCheck class >> allChecks [
 	^ ((self allSubclasses reject: [ :each | each isAbstract ]) sorted: [ :a :b | a name <= b name ]) collect: [ :each | each new ]
 ]
 
+{ #category : 'private - demo' }
+BslCheck class >> demoDeclarations [
+	"The declarations of a baseline showing the problem my check reports, the one of my class comment"
+
+	^ BslUndeclaredNameCheck demoDeclarations
+]
+
+{ #category : 'private - demo' }
+BslCheck class >> demoReport [
+	"What my check alone finds in the baseline of demoDeclarations"
+
+	^ (BslValidator on: (BslBaselineDocument onCommonDeclarations: self demoDeclarations))
+		  checks: { self instanceCheck };
+		  validate
+]
+
 { #category : 'examples' }
-BslCheck class >> exampleFindingsOfOneCheck [
-	"What the check of the receiver alone finds in a small baseline with problems"
+BslCheck class >> exampleProblem [
+	"The findings of the check of the receiver on a baseline showing its problem, the one of its class comment"
 
 	<example>
-	^ (BslValidator instanceWithProblems
-		   checks: { self instanceCheck };
-		   validate) inspect
+	^ self demoReport inspect
 ]
 
 { #category : 'instances' }

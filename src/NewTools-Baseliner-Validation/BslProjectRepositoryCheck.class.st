@@ -1,13 +1,42 @@
 "
-I report the dependent projects whose loaded code can change from one load to the next: a project without repository (warning `#projectWithoutRepository`), and a project loaded from a git host (GitHub, GitLab, Bitbucket) on a branch or without a version (warning `#unpinnedProject`).
+I report the dependent projects whose loaded code can change from one load to the next:
+- a project without repository (warning `#projectWithoutRepository`): Metacello can only use a project already registered in the image, and the load fails in a fresh image;
+- a project loaded from a git host (GitHub, GitLab, Bitbucket) on a branch, or without any version (warning `#unpinnedProject`): each load takes the commit the branch points at that day, so a load that worked yesterday can break today.
 
 A version is pinned when it is a tag (`v1.2.0`), a range of tags (`v1.x.x`) or a commit.
 
-See `BslCheck` for how checks are run.
+For example:
+
+```
+spec baseline: 'Bloc' with: [ spec repository: 'github://pharo-graphics/Bloc:master/src' ].
+spec baseline: 'Clap' with: [ spec repository: 'github://pharo-contributions/clap-st/src' ].
+spec baseline: 'Roassal' with: [ spec loads: #( 'Core' ) ].
+spec baseline: 'Microdown' with: [ spec repository: 'github://pillar-markup/Microdown:v2.4.1/src' ]
+```
+
+I report:
+- `The project 'Bloc' follows the branch 'master' of github://pharo-graphics/Bloc:master/src: pin a version, for example a tag such as v1.2.0`
+- `The project 'Clap' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example a tag such as v1.2.0`
+- `The project 'Roassal' has no repository: Metacello loads it only if it is already registered in the image`
+
+`Microdown` is pinned to a tag: nothing is reported for it.
+
+The fix is to give each project a repository with a tag or a commit.
+
+## Examples
+
+```
+BslProjectRepositoryCheck exampleProblem
+```
+
+## Design Rationale
+
+- These are warnings, not errors: following a branch is sometimes wanted during development (the branch of the Pharo version an image tracks, for instance).
 
 ## Implementation Notes
 
 - A name that looks like a version is taken for a tag: a branch named `v2` is not told apart from a tag without asking the host.
+- Repositories that are not on a git host (`filetree://`, `http://`...) are not checked for a version.
 
 "
 Class {
@@ -17,6 +46,15 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslProjectRepositoryCheck class >> demoDeclarations [
+
+	^ 'spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:master/src'' ].
+		spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st/src'' ].
+		spec baseline: ''Roassal'' with: [ spec loads: #( ''Core'' ) ].
+		spec baseline: ''Microdown'' with: [ spec repository: ''github://pillar-markup/Microdown:v2.4.1/src'' ]'
+]
 
 { #category : 'checking' }
 BslProjectRepositoryCheck >> check: aValidationContext [

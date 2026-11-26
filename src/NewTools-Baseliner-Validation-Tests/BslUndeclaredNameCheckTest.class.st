@@ -57,6 +57,15 @@ BslUndeclaredNameCheckTest >> testRequiringDeclaredNamesIsFine [
 		spec group: ''default'' with: #( ''G'' )') isEmpty
 ]
 
+{ #category : 'tests - class comment' }
+BslUndeclaredNameCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslUndeclaredNameCheck)
+		equals: #( '''UI'' requires ''Model'', which the baseline does not declare'
+			   '''default'' includes ''Tests'', which the baseline does not declare' )
+]
+
 { #category : 'tests' }
 BslUndeclaredNameCheckTest >> testTheFindingPointsAtTheRequiringDeclaration [
 

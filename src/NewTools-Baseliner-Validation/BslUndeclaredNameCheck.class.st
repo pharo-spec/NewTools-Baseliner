@@ -1,7 +1,31 @@
 "
-I report a package that requires, or a group that includes, a name the baseline does not declare (error `#undeclaredName`). Metacello reads such a baseline but fails when it orders the packages to load them.
+I report a package that requires, or a group that includes, a name the baseline does not declare: no package, group or project of that name exists under the profile (error `#undeclaredName`).
 
-See `BslCheck` for how checks are run.
+Metacello reads such a baseline without complaint, and fails only at load time, when it orders the packages to load (`MetacelloNameNotDefinedError`). The usual causes are a typo, a renamed package, a project forgotten, or a name declared only in the `for:` block of another platform.
+
+For example, in this baseline `Model` is never declared, and the group `default` names `Tests`, which is not declared either:
+
+```
+spec package: 'Core'.
+spec package: 'UI' with: [ spec requires: #( 'Core' 'Model' ) ].
+spec group: 'default' with: #( 'UI' 'Tests' )
+```
+
+I report:
+- `'UI' requires 'Model', which the baseline does not declare`
+- `'default' includes 'Tests', which the baseline does not declare`
+
+The fix is to declare the missing package, group or project, or to remove the name from the requirement or the group. The finding points at the declaration that names it (`package: 'UI' with:`).
+
+## Examples
+
+```
+BslUndeclaredNameCheck exampleProblem
+```
+
+## Design Rationale
+
+- I look up each name in the version spec of the profile, so a name declared only for another platform is undeclared here, and reported with this profile only.
 
 "
 Class {
@@ -11,6 +35,14 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslUndeclaredNameCheck class >> demoDeclarations [
+
+	^ 'spec package: ''Core''.
+		spec package: ''UI'' with: [ spec requires: #( ''Core'' ''Model'' ) ].
+		spec group: ''default'' with: #( ''UI'' ''Tests'' )'
+]
 
 { #category : 'checking' }
 BslUndeclaredNameCheck >> check: aValidationContext [

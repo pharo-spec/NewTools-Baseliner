@@ -1,9 +1,29 @@
 "
-I report a name declared as two kinds of spec under the same profile, such as a package and a project (error `#conflictingDeclaration`).
+I report a name declared as two kinds of spec under the same profile: a package and a project, a package and a group... (error `#conflictingDeclaration`).
 
-I read the declarations, not the version spec: depending on the order, Metacello either refuses to read the baseline or silently keeps the package, so the version spec does not show the conflict.
+Metacello does not handle this well, and differently depending on the order: when the package comes first, it refuses to read the baseline (""incompatible specs""); when the project comes first, it silently keeps the package and the project is lost.
 
-See `BslCheck` for how checks are run.
+For example, the project is lost here:
+
+```
+spec baseline: 'Clap' with: [ spec repository: 'github://pharo-contributions/clap-st:v1.0.0/src' ].
+spec package: 'Clap'
+```
+
+I report `'Clap' is declared both as a project and as a package`, on the second declaration.
+
+The fix is to rename one of them: a package and the project it depends on cannot share a name.
+
+## Examples
+
+```
+BslConflictingDeclarationCheck exampleProblem
+```
+
+## Design Rationale
+
+- I read the declarations in the source, not the version spec: in the second case the version spec only shows the package, so the conflict cannot be seen there.
+- Declaring the same package twice is not a conflict: the second declaration adds to the first.
 
 "
 Class {
@@ -13,6 +33,13 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslConflictingDeclarationCheck class >> demoDeclarations [
+
+	^ 'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st:v1.0.0/src'' ].
+		spec package: ''Clap'''
+]
 
 { #category : 'checking' }
 BslConflictingDeclarationCheck >> check: aValidationContext [

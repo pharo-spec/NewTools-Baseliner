@@ -64,6 +64,12 @@ BslRequirementCycleCheckTest >> testGroupsIncludingEachOther [
 		equals: #( 'Requirement cycle: G -> H -> G' )
 ]
 
+{ #category : 'tests - class comment' }
+BslRequirementCycleCheckTest >> testTheExampleOfTheClassComment [
+
+	self assert: (self demoTextsOf: BslRequirementCycleCheck) equals: #( 'Requirement cycle: Core -> UI -> Core' )
+]
+
 { #category : 'tests' }
 BslRequirementCycleCheckTest >> testTwoPackagesRequiringEachOtherIsAnError [
 

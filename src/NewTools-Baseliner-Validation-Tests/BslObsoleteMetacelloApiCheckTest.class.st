@@ -47,6 +47,14 @@ BslObsoleteMetacelloApiCheckTest >> testObsoleteMessagesInAHelperAreFound [
 		equals: #( 'versionString:' 'blessing:' )
 ]
 
+{ #category : 'tests - class comment' }
+BslObsoleteMetacelloApiCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslObsoleteMetacelloApiCheck)
+		equals: #( '#blessing: does nothing in a baseline any more: remove it' )
+]
+
 { #category : 'tests' }
 BslObsoleteMetacelloApiCheckTest >> testTheRemovedPackageRepositoryURLIsAWarning [
 

@@ -91,12 +91,30 @@ BslBaselineDocument class >> onClass: aClass [
 ]
 
 { #category : 'instance creation' }
+BslBaselineDocument class >> onCommonDeclarations: aString [
+	"A document on a baseline BaselineOfExample whose baseline: method declares aString for #common"
+
+	^ self onMethods: { ('baseline: spec
+
+	<baseline>
+	spec for: #common do: [
+		{1} ]' format: { aString }) }
+]
+
+{ #category : 'instance creation' }
 BslBaselineDocument class >> onDefinitions: aCollection origin: anOrigin [
 	"A document on the Monticello definitions of a BaselineOf class, read from anOrigin (nil when it was given as text)"
 
 	^ self new
 		  setDefinitions: aCollection origin: anOrigin;
 		  yourself
+]
+
+{ #category : 'instance creation' }
+BslBaselineDocument class >> onMethods: aCollectionOfSources [
+	"A document on a baseline BaselineOfExample made of the methods of aCollectionOfSources, plain method sources"
+
+	^ self onTonelString: (self tonelNamed: 'BaselineOfExample' withMethods: aCollectionOfSources)
 ]
 
 { #category : 'instance creation' }
@@ -110,6 +128,43 @@ BslBaselineDocument class >> onTonelString: aString [
 	"A document on source text: it comes from nowhere it could be saved back to"
 
 	^ self onDefinitions: (self definitionsFromTonel: aString) origin: BslOrigin new
+]
+
+{ #category : 'private' }
+BslBaselineDocument class >> tonelNamed: aClassName withMethods: aCollectionOfSources [
+	"The Tonel file of the baseline class aClassName with the methods of aCollectionOfSources, each a plain method source whose first line is its selector pattern"
+
+	^ String streamContents: [ :stream |
+		  stream
+			  nextPutAll: 'Class {';
+			  lf;
+			  nextPutAll: ('	#name : ''{1}'',' format: { aClassName });
+			  lf;
+			  nextPutAll: '	#superclass : ''BaselineOf'',';
+			  lf;
+			  nextPutAll: ('	#category : ''{1}''' format: { aClassName });
+			  lf;
+			  nextPutAll: '}';
+			  lf.
+		  aCollectionOfSources do: [ :each |
+			  | lines |
+			  lines := each lines.
+			  stream
+				  lf;
+				  nextPutAll: '{ #category : ''baselines'' }';
+				  lf;
+				  nextPutAll: aClassName;
+				  nextPutAll: ' >> ';
+				  nextPutAll: lines first;
+				  nextPutAll: ' [';
+				  lf.
+			  lines allButFirstDo: [ :line |
+				  stream
+					  nextPutAll: line;
+					  lf ].
+			  stream
+				  nextPutAll: ']';
+				  lf ] ]
 ]
 
 { #category : 'private - demo' }

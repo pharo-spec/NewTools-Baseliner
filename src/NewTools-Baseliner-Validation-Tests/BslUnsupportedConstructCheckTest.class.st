@@ -33,7 +33,7 @@ BslUnsupportedConstructCheckTest >> testAComputedAttributeIsAWarning [
 	^ #( #common )' }.
 	self
 		assert: (self textsOf: (self findingsOfKind: #unsupportedConstruct in: document))
-		equals: #( 'The argument of for:do: is computed (self attributes): it can be read but not changed' )
+		equals: #( 'The argument of for:do: is computed, so it can be read but not changed: self attributes' )
 ]
 
 { #category : 'tests' }
@@ -46,7 +46,7 @@ BslUnsupportedConstructCheckTest >> testAComputedNameIsAWarning [
 	^ ''A''' }.
 	self
 		assert: (self textsOf: (self findingsOfKind: #unsupportedConstruct in: document))
-		equals: #( 'The argument of package: is computed (self coreName): it can be read but not changed' )
+		equals: #( 'The argument of package: is computed, so it can be read but not changed: self coreName' )
 ]
 
 { #category : 'tests' }
@@ -56,7 +56,7 @@ BslUnsupportedConstructCheckTest >> testAComputedRequirementIsAWarning [
 		assert: (self textsOf: (self
 			  findingsOfKind: #unsupportedConstruct
 			  inBaseline: 'spec package: ''A''. spec package: ''B'' with: [ spec requires: { ''A'' , ''-Core'' } ]'))
-		equals: #( 'The argument of requires: is computed ({ ''A'' , ''-Core'' }): it can be read but not changed' )
+		equals: #( 'The argument of requires: is computed, so it can be read but not changed: { ''A'' , ''-Core'' }' )
 ]
 
 { #category : 'tests' }
@@ -107,4 +107,15 @@ BslUnsupportedConstructCheckTest >> testIncludesIsAWarning [
 	self assert: findings first subject equals: 'includes:'.
 	self assert: findings first text equals: 'includes: is not supported: declare a requires: in the other direction'.
 	self assert: (findings first location textIn: document) equals: 'includes: #( ''B'' )'
+]
+
+{ #category : 'tests - class comment' }
+BslUnsupportedConstructCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslUnsupportedConstructCheck)
+		equals: #( 'includes: is not supported: declare a requires: in the other direction'
+			   'The argument of package: is computed, so it can be read but not changed: (''Core-Pharo{1}'' format: #( 15 ))'
+			   'The baseline asks the image (Smalltalk): what it declares depends on the image that loads it'
+			   'ifTrue: makes the declarations depend on a condition: they can be read but not changed' )
 ]

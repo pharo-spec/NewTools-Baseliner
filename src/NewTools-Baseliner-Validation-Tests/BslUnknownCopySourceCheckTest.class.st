@@ -81,3 +81,12 @@ BslUnknownCopySourceCheckTest >> testTheBaselineCannotBeReadEither [
 			 inBaseline: 'spec project: ''R'' copyFrom: ''Nope'' with: [ spec loads: #( ''Tests'' ) ]') size
 		equals: 1
 ]
+
+{ #category : 'tests - class comment' }
+BslUnknownCopySourceCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslUnknownCopySourceCheck)
+		equals: #( 'The baseline cannot be read: Source spec named ''Clap'' not found'
+			   '''ClapTests'' copies ''Clap'', which is not declared as a project before it' )
+]

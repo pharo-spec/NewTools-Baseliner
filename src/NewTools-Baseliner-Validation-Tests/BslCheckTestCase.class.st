@@ -22,6 +22,13 @@ BslCheckTestCase >> checks [
 ]
 
 { #category : 'helpers' }
+BslCheckTestCase >> demoTextsOf: aCheckClass [
+	"The texts of the findings of the example of the class comment of aCheckClass"
+
+	^ self textsOf: aCheckClass demoReport findings
+]
+
+{ #category : 'helpers' }
 BslCheckTestCase >> findingsOfKind: aSymbol in: aDocument [
 
 	^ (self reportOf: aDocument) findingsOfKind: aSymbol

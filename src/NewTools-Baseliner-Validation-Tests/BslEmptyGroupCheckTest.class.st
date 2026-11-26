@@ -31,3 +31,9 @@ BslEmptyGroupCheckTest >> testAnEmptyGroupIsAWarning [
 	self assert: findings first subject equals: 'G'.
 	self assert: findings first text equals: 'The group ''G'' includes nothing'
 ]
+
+{ #category : 'tests - class comment' }
+BslEmptyGroupCheckTest >> testTheExampleOfTheClassComment [
+
+	self assert: (self demoTextsOf: BslEmptyGroupCheck) equals: #( 'The group ''Tests'' includes nothing' )
+]

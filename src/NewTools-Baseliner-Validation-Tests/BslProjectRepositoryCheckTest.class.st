@@ -86,3 +86,14 @@ BslProjectRepositoryCheckTest >> testAVersionRangeIsPinned [
 
 	self assert: (self findingsForRepository: 'github://o/p:v1.x.x/src') isEmpty
 ]
+
+{ #category : 'tests - class comment' }
+BslProjectRepositoryCheckTest >> testTheExampleOfTheClassComment [
+
+	self
+		assert: (self demoTextsOf: BslProjectRepositoryCheck)
+		equals:
+			#( 'The project ''Bloc'' follows the branch ''master'' of github://pharo-graphics/Bloc:master/src: pin a version, for example a tag such as v1.2.0'
+			   'The project ''Clap'' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example a tag such as v1.2.0'
+			   'The project ''Roassal'' has no repository: Metacello loads it only if it is already registered in the image' )
+]

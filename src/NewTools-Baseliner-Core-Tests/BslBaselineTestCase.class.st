@@ -89,34 +89,5 @@ BaselineOfBslFixture >> declareProjectsIn: spec [
 BslBaselineTestCase >> tonelWithMethods: aCollectionOfSources [
 	"The Tonel file of BaselineOfProbe with the methods of aCollectionOfSources, each a plain method source whose first line is its selector pattern"
 
-	^ String streamContents: [ :stream |
-		  stream
-			  nextPutAll: 'Class {';
-			  lf;
-			  nextPutAll: '	#name : ''BaselineOfProbe'',';
-			  lf;
-			  nextPutAll: '	#superclass : ''BaselineOf'',';
-			  lf;
-			  nextPutAll: '	#category : ''BaselineOfProbe''';
-			  lf;
-			  nextPutAll: '}';
-			  lf.
-		  aCollectionOfSources do: [ :each |
-			  | lines |
-			  lines := each lines.
-			  stream
-				  lf;
-				  nextPutAll: '{ #category : ''baselines'' }';
-				  lf;
-				  nextPutAll: 'BaselineOfProbe >> ';
-				  nextPutAll: lines first;
-				  nextPutAll: ' [';
-				  lf.
-			  lines allButFirstDo: [ :line |
-				  stream
-					  nextPutAll: line;
-					  lf ].
-			  stream
-				  nextPutAll: ']';
-				  lf ] ]
+	^ BslBaselineDocument tonelNamed: 'BaselineOfProbe' withMethods: aCollectionOfSources
 ]

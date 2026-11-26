@@ -1,9 +1,28 @@
 "
-I report messages that Metacello keeps only for compatibility and that do nothing in a baseline (`author:`, `blessing:`, `versionString:`...), and sends of `packageRepositoryURL`, which Metacello no longer has (warning `#obsoleteMetacelloAPI`).
+I report messages that Metacello keeps only for compatibility and that do nothing in a baseline any more (`author:`, `blessing:`, `description:`, `timestamp:`, `versionString:`, `configuration:with:`...), and sends of `packageRepositoryURL`, which Metacello no longer has (warning `#obsoleteMetacelloAPI`).
 
-Only messages to the spec (the argument of the declaration methods) are reported: `self class description: ...` is another message.
+These messages come from the time of configurations (`ConfigurationOf`). In a baseline, Metacello only signals a `MetacelloNotification` saying that they do nothing; `packageRepositoryURL` is not understood by `BaselineOf` any more, so the load fails on it.
 
-See `BslCheck` for how checks are run.
+For example:
+
+```
+spec blessing: #baseline.
+spec package: 'Core'
+```
+
+I report `#blessing: does nothing in a baseline any more: remove it`, on `blessing: #baseline`.
+
+The fix is to remove the message; for `packageRepositoryURL`, to send `packageRepositoryURLForSpec: spec` instead.
+
+## Examples
+
+```
+BslObsoleteMetacelloApiCheck exampleProblem
+```
+
+## Design Rationale
+
+- Only messages to the spec (the argument of the declaration methods) are reported: `self class description: ...` is another message that happens to share a selector.
 
 "
 Class {
@@ -13,6 +32,13 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslObsoleteMetacelloApiCheck class >> demoDeclarations [
+
+	^ 'spec blessing: #baseline.
+		spec package: ''Core'''
+]
 
 { #category : 'checking' }
 BslObsoleteMetacelloApiCheck >> check: aValidationContext [

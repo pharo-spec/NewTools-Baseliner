@@ -1,7 +1,27 @@
 "
-I report a pre or post load doit (of the baseline, of a package or of a project) that the baseline class does not understand (error `#missingDoIt`). Metacello sends it to the baseline during the load, which then fails.
+I report a pre or post load doit (of the baseline, of a package or of a project) that the baseline class does not understand (error `#missingDoIt`).
 
-See `BslCheck` for how checks are run.
+A doit names a method of the baseline that Metacello sends before or after loading: a hook to initialize or register things. Metacello does not check it when it reads the baseline, so a missing method makes the load fail in the middle, with part of the code loaded.
+
+For example, when the baseline has no method `registerTools`:
+
+```
+spec package: 'UI' with: [ spec postLoadDoIt: #registerTools ]
+```
+
+I report `The post load doit #registerTools of 'UI' is not a method of the baseline`.
+
+The fix is to add the method to the baseline, or to correct the selector.
+
+## Examples
+
+```
+BslMissingDoItCheck exampleProblem
+```
+
+## Design Rationale
+
+- I ask the baseline class read by the sandbox, so inherited methods count: a doit implemented in `BaselineOf` or in a superclass of the baseline is fine.
 
 "
 Class {
@@ -11,6 +31,12 @@ Class {
 	#package : 'NewTools-Baseliner-Validation',
 	#tag : 'Checks'
 }
+
+{ #category : 'private - demo' }
+BslMissingDoItCheck class >> demoDeclarations [
+
+	^ 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ]'
+]
 
 { #category : 'checking' }
 BslMissingDoItCheck >> check: aValidationContext [
