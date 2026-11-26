@@ -162,6 +162,17 @@ declaration into or out of a `for:` block, sort the declarations, remove unused 
 - bottom: the findings; double-click shows the location, "Fix" applies the attached transformations;
 - later: a Roassal dependency graph tab, and opening the tool from a `BaselineOf` class in the system browser.
 
+Done (built before the transformations, read-only for now):
+
+- `StBaselinerPresenter` (package `NewTools-Baseliner-UI`): toolbar (Open... a Tonel file, Validate), profile drop
+  list, "Check the code" check box (level 2), tree of projects, packages and groups of the selected profile, details
+  and source of the selected element (its declaration selected), and the findings of all the profiles, errors first,
+  under a summary line ("1 error, 1 warning, 0 infos (level 1)"). Selecting a finding selects its code.
+- Opened with `StBaselinerPresenter openOnClass: BaselineOfFoo` or `openOn: aDocument`; examples
+  `exampleWithProblems` and `exampleBaseliner`.
+- Still to add with steps 4 and 5: the element actions (rename, remove, add or remove a requirement), the "Fix"
+  of the findings, Save and Undo.
+
 ## 10. Packages and names
 
 - Packages, each with its `-Tests` package:
