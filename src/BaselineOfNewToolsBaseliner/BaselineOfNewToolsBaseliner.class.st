@@ -19,9 +19,12 @@ BaselineOfNewToolsBaseliner >> baseline: spec [
 	spec for: #common do: [
 		spec
 			package: 'NewTools-Baseliner-Core';
-			package: 'NewTools-Baseliner-Core-Tests' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ].
+			package: 'NewTools-Baseliner-Core-Tests' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ];
+			package: 'NewTools-Baseliner-Validation' with: [ spec requires: #( 'NewTools-Baseliner-Core' ) ];
+			package: 'NewTools-Baseliner-Validation-Tests'
+			with: [ spec requires: #( 'NewTools-Baseliner-Validation' 'NewTools-Baseliner-Core-Tests' ) ].
 		spec
-			group: 'Core' with: #( 'NewTools-Baseliner-Core' );
-			group: 'Tests' with: #( 'NewTools-Baseliner-Core-Tests' );
+			group: 'Core' with: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' );
+			group: 'Tests' with: #( 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Validation-Tests' );
 			group: 'default' with: #( 'Core' 'Tests' ) ]
 ]

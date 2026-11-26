@@ -5,7 +5,7 @@ My fixture (`fixtureTonel`) is a baseline with a helper method, a dependent proj
 "
 Class {
 	#name : 'BslBaselineDocumentTest',
-	#superclass : 'TestCase',
+	#superclass : 'BslBaselineTestCase',
 	#category : 'NewTools-Baseliner-Core-Tests',
 	#package : 'NewTools-Baseliner-Core-Tests'
 }
@@ -16,47 +16,46 @@ BslBaselineDocumentTest >> document [
 	^ BslBaselineDocument onTonelString: self fixtureTonel
 ]
 
-{ #category : 'fixtures' }
-BslBaselineDocumentTest >> fixtureTonel [
-	"A Tonel file of a baseline with a helper method, a dependent project and platform specific blocks"
-
-	^ 'Class {
-	#name : ''BaselineOfBslFixture'',
-	#superclass : ''BaselineOf'',
-	#category : ''BaselineOfBslFixture'',
-	#package : ''BaselineOfBslFixture''
-}
-
-{ #category : ''baselines'' }
-BaselineOfBslFixture >> baseline: spec [
-
-	<baseline>
-	spec for: #common do: [
-		self declareProjectsIn: spec.
-		spec
-			package: ''Fixture-Core'';
-			package: ''Fixture-UI'' with: [ spec requires: #( ''Fixture-Core'' ''Clap'' ) ];
-			package: ''Fixture-Tests'' with: [ spec requires: #( ''Fixture-Core'' ) ].
-		spec
-			group: ''Core'' with: #( ''Fixture-Core'' );
-			group: ''default'' with: #( ''Core'' ''Fixture-UI'' ) ].
-	spec for: #pharo do: [ spec package: ''Fixture-Pharo'' with: [ spec requires: #( ''Fixture-Core'' ) ] ].
-	spec for: #''pharo9.x'' do: [ spec package: ''Fixture-Pharo9'' ].
-	spec for: #( #gemstone #squeak ) do: [ spec package: ''Fixture-Other'' ]
-]
-
-{ #category : ''baselines'' }
-BaselineOfBslFixture >> declareProjectsIn: spec [
-
-	spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st:v1.0.0/src'' ]
-]
-'
-]
-
 { #category : 'helpers' }
 BslBaselineDocumentTest >> namesOf: aCollectionOfSpecs [
 
 	^ aCollectionOfSpecs collect: [ :each | each name ] as: Array
+]
+
+{ #category : 'tests' }
+BslBaselineDocumentTest >> testABaselineAskingWhereItIsLoadedFromCanBeRead [
+
+	| document |
+	document := self documentOnFileWithBaseline:
+		            'spec baseline: ''Sibling'' with: [ spec repository: (self packageRepositoryURLForSpec: spec) ]'.
+	self
+		assert: (document currentVersion packageNamed: 'Sibling') referencedSpec repositoryDescriptions asArray
+		equals: #( 'tonel:///repo/src' )
+]
+
+{ #category : 'tests' }
+BslBaselineDocumentTest >> testABaselineAskingWhereItIsLoadedFromWithoutRepositoryCanBeRead [
+
+	| document |
+	document := self documentWithBaseline:
+		            'spec baseline: ''Sibling'' with: [ spec repository: ((self packageRepositoryURLForSpec: spec) ifEmpty: [ ''github://o/p:v1.0.0/src'' ]) ]'.
+	self
+		assert: (document currentVersion packageNamed: 'Sibling') referencedSpec repositoryDescriptions asArray
+		equals: #( 'github://o/p:v1.0.0/src' )
+]
+
+{ #category : 'tests' }
+BslBaselineDocumentTest >> testABaselineFileKnowsItsRepository [
+
+	| document |
+	document := self documentOnFileWithBaseline: 'spec package: ''A'''.
+	self assert: document origin repositoryDescription equals: 'tonel:///repo/src'
+]
+
+{ #category : 'tests' }
+BslBaselineDocumentTest >> testADocumentFromSourceKnowsNoRepository [
+
+	self assert: (self documentWithBaseline: 'spec package: ''A''') origin repositoryDescription isNil
 ]
 
 { #category : 'tests - reading' }
@@ -132,7 +131,7 @@ BslBaselineDocumentTest >> testOriginOfTonelFile [
 { #category : 'tests - reading' }
 BslBaselineDocumentTest >> testOriginOfTonelString [
 
-	self assert: self document origin isNil
+	self assert: self document origin class equals: BslOrigin
 ]
 
 { #category : 'tests - profiles' }

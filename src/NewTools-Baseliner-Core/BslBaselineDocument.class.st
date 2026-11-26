@@ -34,7 +34,8 @@ Class {
 	#instVars : [
 		'definitions',
 		'origin',
-		'baselineClass'
+		'baselineClass',
+		'collector'
 	],
 	#category : 'NewTools-Baseliner-Core',
 	#package : 'NewTools-Baseliner-Core'
@@ -71,6 +72,13 @@ BslBaselineDocument class >> instanceMetacello [
 	^ self onClass: BaselineOfMetacello
 ]
 
+{ #category : 'instances' }
+BslBaselineDocument class >> instanceWithProblems [
+
+	<sampleInstance>
+	^ self onTonelString: self tonelWithProblems
+]
+
 { #category : 'instance creation' }
 BslBaselineDocument class >> onClass: aClass [
 	"A document on the BaselineOf class aClass of the image. The class itself is never run nor changed: the document reads its definitions as it would read a file"
@@ -99,8 +107,36 @@ BslBaselineDocument class >> onTonelFile: aFileReference [
 
 { #category : 'instance creation' }
 BslBaselineDocument class >> onTonelString: aString [
+	"A document on source text: it comes from nowhere it could be saved back to"
 
-	^ self onDefinitions: (self definitionsFromTonel: aString) origin: nil
+	^ self onDefinitions: (self definitionsFromTonel: aString) origin: BslOrigin new
+]
+
+{ #category : 'private - demo' }
+BslBaselineDocument class >> tonelWithProblems [
+	"The Tonel file of a small baseline with one problem of most kinds the validator finds"
+
+	^ 'Class {
+	#name : ''BaselineOfDemo'',
+	#superclass : ''BaselineOf'',
+	#category : ''BaselineOfDemo''
+}
+
+{ #category : ''baselines'' }
+BaselineOfDemo >> baseline: spec [
+	<baseline>
+	spec for: #common do: [
+		spec author: ''me''.
+		spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:master/src'' ].
+		spec package: ''Demo-Core'' with: [ spec requires: #( ''Demo-Model'' ) ].
+		spec package: ''Demo-UI'' with: [
+			spec
+				requires: #( ''Demo-Core'' ''Bloc'' );
+				postLoadDoIt: #registerTools ].
+		spec group: ''Tests'' with: #(  ).
+		spec group: ''default'' with: #( ''Demo-UI'' ) ]
+]
+' withUnixLineEndings
 ]
 
 { #category : 'private' }
@@ -141,10 +177,45 @@ BslBaselineDocument >> classDefinition [
 	^ definitions detect: [ :each | each isClassDefinition ] ifNone: [ BslInvalidBaseline signal: 'The source defines no class' ]
 ]
 
+{ #category : 'declarations' }
+BslBaselineDocument >> collector [
+
+	^ collector ifNil: [
+		  collector := BslDeclarationCollector on: self.
+		  collector collect.
+		  collector ]
+]
+
 { #category : 'reading' }
 BslBaselineDocument >> currentVersion [
 
 	^ self versionFor: BslProfile current
+]
+
+{ #category : 'declarations' }
+BslBaselineDocument >> declarationMethods [
+	"The baseline method and the helper methods it reaches: the methods that declare, unlike the methods the doits run"
+
+	^ self collector declarationMethods
+]
+
+{ #category : 'declarations' }
+BslBaselineDocument >> declarations [
+	"The packages, groups and projects my baseline method declares (helpers included), in the order it declares them, with the for:do: blocks they are in"
+
+	^ self collector declarations
+]
+
+{ #category : 'declarations' }
+BslBaselineDocument >> declarationsIn: aProfile [
+
+	^ self declarations select: [ :each | each appliesTo: aProfile ]
+]
+
+{ #category : 'declarations' }
+BslBaselineDocument >> declarationsNamed: aString in: aProfile [
+
+	^ (self declarationsIn: aProfile) select: [ :each | each name = aString ]
 ]
 
 { #category : 'accessing' }
@@ -210,8 +281,9 @@ BslBaselineDocument >> profiles [
 
 { #category : 'reading' }
 BslBaselineDocument >> sandbox [
+	"The sandbox reading my definitions. A baseline asking where it is loaded from (packageRepositoryURLForSpec:) gets the repository of my origin, or an empty string when it is unknown, as BaselineOf answers when it is loaded from nowhere"
 
-	^ MetacelloMVSBaselineSandbox onDefinitions: definitions
+	^ MetacelloMVSBaselineSandbox onDefinitions: definitions repository: (origin repositoryDescription ifNil: [ '' ])
 ]
 
 { #category : 'accessing' }

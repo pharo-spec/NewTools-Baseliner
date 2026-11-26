@@ -39,6 +39,16 @@ BslClassOrigin >> baselineClass [
 ]
 
 { #category : 'accessing' }
+BslClassOrigin >> repositoryDescription [
+	"The source directory of the Iceberg repository holding the package of my class, or nil when none does or when it has no clone on disk"
+
+	| repository |
+	repository := IceRepository registeredRepositoryIncludingPackage: baselineClass package.
+	(repository isNil or: [ repository location isNil ]) ifTrue: [ ^ nil ].
+	^ 'tonel://' , (repository location / repository subdirectory) fullName
+]
+
+{ #category : 'accessing' }
 BslClassOrigin >> setBaselineClass: aClass [
 
 	baselineClass := aClass

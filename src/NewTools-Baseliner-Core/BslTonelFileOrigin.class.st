@@ -39,6 +39,13 @@ BslTonelFileOrigin >> file [
 ]
 
 { #category : 'accessing' }
+BslTonelFileOrigin >> repositoryDescription [
+	"The source directory of the repository: the directory holding the package directory of my file"
+
+	^ 'tonel://' , file parent parent fullName
+]
+
+{ #category : 'accessing' }
 BslTonelFileOrigin >> setFile: aFileReference [
 
 	file := aFileReference

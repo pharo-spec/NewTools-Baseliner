@@ -26,3 +26,10 @@ BslOrigin class >> instanceDefault [
 	<sampleInstance>
 	^ BslClassOrigin baselineClass: BaselineOfMetacello
 ]
+
+{ #category : 'accessing' }
+BslOrigin >> repositoryDescription [
+	"The Metacello description of the repository the baseline is read from (tonel://...), answered to the baseline by packageRepositoryURLForSpec: while it is read. Nil when it is unknown"
+
+	^ nil
+]
