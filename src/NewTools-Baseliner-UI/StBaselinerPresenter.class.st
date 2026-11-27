@@ -19,7 +19,7 @@ StBaselinerPresenter exampleBaseliner
 
 ## Usage
 
-1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one read from a Tonel file.
+1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
 2. Each new document (`model:`) refills the profiles and validates it again; ""Validate"" and ""Check the code"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.
@@ -419,8 +419,14 @@ StBaselinerPresenter >> initializeToolbar [
 		           add: (self newToolbarButton
 			            label: 'Open...';
 			            icon: (self iconNamed: #open);
-			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st)';
-			            action: [ self openFile ];
+			            help: 'Open a baseline of the image (a BaselineOf class)';
+			            action: [ self openFromImage ];
+			            yourself);
+		           add: (self newToolbarButton
+			            label: 'From file...';
+			            icon: (self iconNamed: #folder);
+			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
+			            action: [ self openFromFile ];
 			            yourself);
 		           add: (self newToolbarButton
 			            label: 'Validate';
@@ -496,7 +502,15 @@ StBaselinerPresenter >> newFindingTable [
 ]
 
 { #category : 'actions' }
-StBaselinerPresenter >> openFile [
+StBaselinerPresenter >> openFileReference: aFileReference [
+
+	[ self model: (BslBaselineDocument onTonelFile: aFileReference) ]
+		on: BslInvalidBaseline
+		do: [ :error | self inform: error messageText ]
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> openFromFile [
 	"Ask for the Tonel file of a baseline and show it"
 
 	| selection |
@@ -511,11 +525,17 @@ StBaselinerPresenter >> openFile [
 ]
 
 { #category : 'actions' }
-StBaselinerPresenter >> openFileReference: aFileReference [
+StBaselinerPresenter >> openFromImage [
+	"Ask for a BaselineOf class of the image and show it"
 
-	[ self model: (BslBaselineDocument onTonelFile: aFileReference) ]
-		on: BslInvalidBaseline
-		do: [ :error | self inform: error messageText ]
+	| baselineClass |
+	baselineClass := [
+		                 (self instantiate: StBrowserSearchPresenter) searchConfiguring: [ :search :dialog |
+			                 dialog title: 'Open a baseline of the image'.
+			                 search items: (BaselineOf allSubclasses sorted: #name ascending) ] ]
+		                 on: CmCommandAborted
+		                 do: [ :exception | exception return: nil ].
+	baselineClass ifNotNil: [ self model: (BslBaselineDocument onClass: baselineClass) ]
 ]
 
 { #category : 'actions' }

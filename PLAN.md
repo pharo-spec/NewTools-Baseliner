@@ -212,6 +212,9 @@ Done (built before the transformations, read-only for now):
   `exampleWithProblems` and `exampleBaseliner`.
 - Step 4 added the element actions and the fixes of the findings (context menus), the preview and Undo (see
   section 2). Step 5 added Save, with the diff of every changed method (see section 8).
+- "Open..." chooses a `BaselineOf` class of the image in a `StBrowserSearchPresenter`; "From file..." reads a Tonel
+  file (rare). Once pharo-spec/NewTools#1597 is merged, "Open..." sends `rememberSearchAs: #baseline` so the dialog
+  starts with the last search.
 
 ## 10. Packages and names
 

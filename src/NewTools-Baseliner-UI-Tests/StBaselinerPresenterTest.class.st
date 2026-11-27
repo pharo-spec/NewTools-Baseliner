@@ -132,6 +132,41 @@ StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	self assert: (self findingKinds includes: #unloadedPackage)
 ]
 
+{ #category : 'tests - opening' }
+StBaselinerPresenterTest >> testOpeningFromTheImageChangesNothingWhenCancelled [
+
+	| document |
+	document := presenter model.
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter openFromImage ].
+	self assert: presenter model identicalTo: document
+]
+
+{ #category : 'tests - opening' }
+StBaselinerPresenterTest >> testOpeningFromTheImageOffersTheBaselines [
+
+	| items |
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			items := dialog presenter itemsList items.
+			dialog close ]
+		during: [ presenter openFromImage ].
+	self assert: (items includes: BaselineOfMetacello).
+	self assert: (items allSatisfy: [ :each | each inheritsFrom: BaselineOf ])
+]
+
+{ #category : 'tests - opening' }
+StBaselinerPresenterTest >> testOpeningFromTheImageShowsTheChosenBaseline [
+
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog presenter searchValue: 'BaselineOfMetacello'.
+			dialog beOk.
+			dialog close ]
+		during: [ presenter openFromImage ].
+	self assert: presenter model baselineClassName equals: #BaselineOfMetacello.
+	self assert: presenter model origin baselineClass identicalTo: BaselineOfMetacello
+]
+
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
 
