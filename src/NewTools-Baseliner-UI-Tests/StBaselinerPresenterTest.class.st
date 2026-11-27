@@ -358,6 +358,13 @@ StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges
 ]
 
 { #category : 'tests' }
+StBaselinerPresenterTest >> testTheSourceIsStyledAsAMethodOfABaseline [
+
+	self deny: presenter sourceCode isScripting.
+	self assert: presenter sourceCode behavior equals: BaselineOf
+]
+
+{ #category : 'tests' }
 StBaselinerPresenterTest >> testTheSummaryCountsTheFindings [
 
 	presenter model: (self documentWithBaseline: 'spec author: ''me''. spec package: ''UI'' with: [ spec requires: #( ''Model'' ) ]').

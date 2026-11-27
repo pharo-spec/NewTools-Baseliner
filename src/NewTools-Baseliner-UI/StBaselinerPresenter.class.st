@@ -390,7 +390,9 @@ StBaselinerPresenter >> initializePresenters [
 	detailsText := self newText
 		               beNotEditable;
 		               yourself.
+	"The sources shown are methods of a BaselineOf class: styled as such, their pattern and their arguments are known"
 	sourceCode := self newCode
+		              beForBehavior: BaselineOf;
 		              beNotEditable;
 		              yourself.
 	summaryLabel := self newLabel.
