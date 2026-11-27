@@ -21,7 +21,7 @@ BslBaselineDocument exampleMetacelloCurrentVersion
 1. Created by `onClass:` (an installed `BaselineOf`), `onTonelFile:` (a `.class.st` file) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
 2. Asked for its `selectors`, `sourceOf:`, `baselineSelector`, `mentionedAttributes`, `profiles`, and `versionFor:` a profile or `currentVersion`.
 3. Changed by `apply:` a transformation (`BslTransformation`, the fixes of the findings and the actions of the Baseliner), and changed back by `undo`; `appliedTransformations` and `canUndo` tell what can be undone.
-4. `origin` (a `BslOrigin`) tells where saving writes it back.
+4. `unsavedChanges` answers the `BslMethodChange`s since it was read or last saved, and `save` writes them back to its `origin` (a `BslOrigin`), then empties its history: what is saved is no longer undone.
 
 ## Implementation Notes
 
@@ -38,7 +38,8 @@ Class {
 		'origin',
 		'baselineClass',
 		'collector',
-		'history'
+		'history',
+		'savedDefinitions'
 	],
 	#category : 'NewTools-Baseliner-Core',
 	#package : 'NewTools-Baseliner-Core'
@@ -342,6 +343,12 @@ BslBaselineDocument >> definitions [
 	^ definitions
 ]
 
+{ #category : 'saving' }
+BslBaselineDocument >> hasUnsavedChanges [
+
+	^ self unsavedChanges isNotEmpty
+]
+
 { #category : 'private - editing' }
 BslBaselineDocument >> history [
 
@@ -366,14 +373,21 @@ BslBaselineDocument >> mentionedAttributes [
 BslBaselineDocument >> methodDefinitions [
 	"The definitions of the instance side methods of the baseline class, without the extensions its package makes to other classes"
 
+	^ self methodDefinitionsIn: definitions
+]
+
+{ #category : 'private' }
+BslBaselineDocument >> methodDefinitionsIn: aCollectionOfDefinitions [
+	"The definitions of aCollectionOfDefinitions that are instance side methods of my baseline class"
+
 	| className |
 	className := self classDefinition className.
-	^ definitions select: [ :each | each isMethodDefinition and: [ each className = className and: [ each classIsMeta not ] ] ]
+	^ aCollectionOfDefinitions select: [ :each | each isMethodDefinition and: [ each className = className and: [ each classIsMeta not ] ] ]
 ]
 
 { #category : 'accessing' }
 BslBaselineDocument >> origin [
-	"Where I was read from, and where saving writes me back: nil when I was given as text"
+	"Where I was read from, and where saving writes me back: a plain BslOrigin, which cannot save, when I was given as text"
 
 	^ origin
 ]
@@ -410,6 +424,19 @@ BslBaselineDocument >> sandbox [
 	^ MetacelloMVSBaselineSandbox onDefinitions: definitions repository: (origin repositoryDescription ifNil: [ '' ])
 ]
 
+{ #category : 'saving' }
+BslBaselineDocument >> save [
+	"Write my unsaved changes back to my origin, and end my history: what is saved is no longer undone. Signals BslCannotSave, and saves nothing, when my origin cannot be written or changed since I read it"
+
+	| changes |
+	origin canSave ifFalse: [ BslCannotSave signal: 'The baseline was given as text: there is nowhere to save it' ].
+	changes := self unsavedChanges.
+	changes ifEmpty: [ ^ self ].
+	origin save: changes of: self.
+	savedDefinitions := definitions.
+	self history removeAll
+]
+
 { #category : 'accessing' }
 BslBaselineDocument >> selectors [
 
@@ -429,6 +456,7 @@ BslBaselineDocument >> setDefinitions: aCollection [
 BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
 
 	definitions := aCollection asArray.
+	savedDefinitions := definitions.
 	origin := anOrigin.
 	self classDefinition.
 	self baselineSelector
@@ -446,6 +474,20 @@ BslBaselineDocument >> undo [
 
 	self canUndo ifFalse: [ ^ self ].
 	self setDefinitions: self history removeLast value
+]
+
+{ #category : 'saving' }
+BslBaselineDocument >> unsavedChanges [
+	"One BslMethodChange per method whose source differs from the one read or last saved, in the order of my methods"
+
+	| saved |
+	saved := self methodDefinitionsIn: savedDefinitions.
+	^ self methodDefinitions
+		  collect: [ :each |
+			  | old |
+			  old := saved detect: [ :definition | definition selector = each selector ].
+			  BslMethodChange selector: each selector oldSource: old source newSource: each source ]
+		  thenReject: [ :each | each oldSource = each newSource ]
 ]
 
 { #category : 'reading' }

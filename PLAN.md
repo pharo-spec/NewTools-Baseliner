@@ -160,6 +160,23 @@ declaration into or out of a `for:` block, sort the declarations, remove unused 
 - Saving is refused while the document has errors in any profile, unless the user forces it.
 - Later: "save as" to write a copy elsewhere.
 
+Done (step 5):
+
+- The document keeps the definitions it read or last saved: `unsavedChanges` answers one `BslMethodChange` per method
+  whose source differs (`BslMethodChange` moved to Core). `save` writes them through its origin and empties the
+  history, and does nothing when there is no change.
+- `BslClassOrigin` compiles the new sources into the class, in the protocols of the methods they replace (logged
+  only when the class is the installed one). `BslTonelFileOrigin` replaces the text of each changed method in the
+  file, computed as the Tonel writer writes it in the line endings of the file, and keeps the rest of the file
+  byte for byte. Rewriting the whole class with the Tonel writer was not chosen: it would change files written by
+  another writer version or by hand.
+- Both check, before writing anything, that each method is still what the document read, and otherwise signal
+  `BslCannotSave` (as a document given as text does). Nothing is merged.
+- The refusal of a baseline with errors is in the UI, since Core does not validate: the save preview warns about
+  the errors of the last validation and its button reads "Save anyway".
+- UI: a Save button, enabled when there are unsaved changes and an origin to save to; it shows the diff of every
+  changed method (`StBaselinerChangesPresenter>>description:changes:`) with Save and Cancel.
+
 ## 9. UI
 
 `StBaselinerPresenter`, a Spec application built last:
@@ -194,7 +211,7 @@ Done (built before the transformations, read-only for now):
 - Opened with `StBaselinerPresenter openOnClass: BaselineOfFoo` or `openOn: aDocument`; examples
   `exampleWithProblems` and `exampleBaseliner`.
 - Step 4 added the element actions and the fixes of the findings (context menus), the preview and Undo (see
-  section 2). Still to add with step 5: Save, and the diff of every changed method before saving.
+  section 2). Step 5 added Save, with the diff of every changed method (see section 8).
 
 ## 10. Packages and names
 

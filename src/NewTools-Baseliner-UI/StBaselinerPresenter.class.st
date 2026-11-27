@@ -12,7 +12,7 @@ StBaselinerPresenter exampleBaseliner
 
 ## Design Rationale
 
-- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. Saving the document comes later.
+- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and writes them back to the class or the file it came from; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The findings come from all the profiles at once (their Profiles column says which), independently of the profile shown in the tree.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
@@ -22,7 +22,8 @@ StBaselinerPresenter exampleBaseliner
 1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one read from a Tonel file.
 2. Each new document (`model:`) refills the profiles and validates it again; ""Validate"" and ""Check the code"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
-4. `report` answers the `BslValidationReport` of the last validation.
+4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.
+5. `report` answers the `BslValidationReport` of the last validation.
 
 ## Implementation Notes
 
@@ -43,7 +44,8 @@ Class {
 		'report',
 		'version',
 		'summaryLabel',
-		'undoButton'
+		'undoButton',
+		'saveButton'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -272,12 +274,12 @@ StBaselinerPresenter >> detailsText [
 
 { #category : 'private - showing' }
 StBaselinerPresenter >> documentChanged [
-	"Show the tree of the new source under the same profile, validate it again, and enable undo when there is something to undo"
+	"Show the tree of the new source under the same profile, validate it again, and enable undo and saving when there is something to undo or to save"
 
 	self showProfile: self profile.
 	self validateBaseline.
 	detailsText text: ''.
-	undoButton enabled: self model canUndo
+	self updateButtons
 ]
 
 { #category : 'private - menus' }
@@ -370,28 +372,7 @@ StBaselinerPresenter >> iconOfFinding: aFinding [
 { #category : 'initialization' }
 StBaselinerPresenter >> initializePresenters [
 
-	undoButton := self newToolbarButton
-		              label: 'Undo';
-		              icon: (self iconNamed: #smallUndo);
-		              help: 'Take back the last change of the baseline';
-		              action: [ self undo ];
-		              disable;
-		              yourself.
-	toolbar := self newToolbar
-		           add: (self newToolbarButton
-			            label: 'Open...';
-			            icon: (self iconNamed: #open);
-			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st)';
-			            action: [ self openFile ];
-			            yourself);
-		           add: (self newToolbarButton
-			            label: 'Validate';
-			            icon: (self iconNamed: #smallOk);
-			            help: 'Check the baseline again under all its profiles';
-			            action: [ self validateBaseline ];
-			            yourself);
-		           add: undoButton;
-		           yourself.
+	self initializeToolbar.
 	profileList := self newDropList
 		               display: [ :each | each name ];
 		               help: 'The platform whose packages, groups and projects the tree shows';
@@ -415,6 +396,41 @@ StBaselinerPresenter >> initializePresenters [
 	summaryLabel := self newLabel.
 	findingTable := self newFindingTable.
 	findingTable contextMenu: [ self findingMenuFor: findingTable selectedItem ]
+]
+
+{ #category : 'initialization' }
+StBaselinerPresenter >> initializeToolbar [
+
+	saveButton := self newToolbarButton
+		              label: 'Save';
+		              icon: (self iconNamed: #smallSave);
+		              help: 'Write the changes back to the class or the file the baseline was read from';
+		              action: [ self saveDocument ];
+		              disable;
+		              yourself.
+	undoButton := self newToolbarButton
+		              label: 'Undo';
+		              icon: (self iconNamed: #smallUndo);
+		              help: 'Take back the last change of the baseline';
+		              action: [ self undo ];
+		              disable;
+		              yourself.
+	toolbar := self newToolbar
+		           add: (self newToolbarButton
+			            label: 'Open...';
+			            icon: (self iconNamed: #open);
+			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st)';
+			            action: [ self openFile ];
+			            yourself);
+		           add: (self newToolbarButton
+			            label: 'Validate';
+			            icon: (self iconNamed: #smallOk);
+			            help: 'Check the baseline again under all its profiles';
+			            action: [ self validateBaseline ];
+			            yourself);
+		           add: saveButton;
+		           add: undoButton;
+		           yourself
 ]
 
 { #category : 'initialization' }
@@ -451,6 +467,7 @@ StBaselinerPresenter >> modelChanged [
 		 ifTrue: [ BslProfile current ]
 		 ifFalse: [ self model profiles first ]).
 	self validateBaseline.
+	self updateButtons.
 	self withWindowDo: [ :window | window title: self windowTitle ]
 ]
 
@@ -583,6 +600,54 @@ StBaselinerPresenter >> request: aString initialAnswer: anotherString [
 		  openModal
 ]
 
+{ #category : 'accessing' }
+StBaselinerPresenter >> saveButton [
+
+	^ saveButton
+]
+
+{ #category : 'private - showing' }
+StBaselinerPresenter >> saveDescription [
+	"What saving does, and a warning when the last validation found errors: they are saved too"
+
+	| errors |
+	errors := report errors size.
+	^ String streamContents: [ :stream |
+		  stream
+			  nextPutAll: 'Save these changes to ';
+			  nextPutAll: self model origin description;
+			  nextPut: $..
+		  errors isZero ifFalse: [
+			  stream
+				  nextPutAll: ' The baseline still has ';
+				  nextPutAll: (self count: errors of: 'error');
+				  nextPutAll: ': saving it anyway.' ] ]
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> saveDocument [
+	"Show every changed method and write them back to where the baseline was read from when the user accepts; say why when it cannot be saved. A baseline with errors can be saved, after a warning"
+
+	| preview dialog |
+	self model hasUnsavedChanges ifFalse: [ ^ self ].
+	preview := self instantiate: StBaselinerChangesPresenter.
+	preview description: self saveDescription changes: self model unsavedChanges.
+	dialog := preview asModalWindow
+		          title: 'Baseliner: save';
+		          addButton: 'Cancel' do: [ :window | window close ];
+		          addDefaultButton: (report errors ifEmpty: [ 'Save' ] ifNotEmpty: [ 'Save anyway' ]) do: [ :window |
+			          window
+				          beOk;
+				          close ];
+		          yourself.
+	dialog open.
+	dialog isOk ifFalse: [ ^ self ].
+	[ self model save ]
+		on: BslCannotSave
+		do: [ :error | ^ self inform: error messageText ].
+	self documentChanged
+]
+
 { #category : 'private - showing' }
 StBaselinerPresenter >> showElement: anItem [
 	"Show the details of anItem, a spec, and its declaration"
@@ -659,6 +724,13 @@ StBaselinerPresenter >> undo [
 StBaselinerPresenter >> undoButton [
 
 	^ undoButton
+]
+
+{ #category : 'private - showing' }
+StBaselinerPresenter >> updateButtons [
+
+	undoButton enabled: self model canUndo.
+	saveButton enabled: (self model origin canSave and: [ self model hasUnsavedChanges ])
 ]
 
 { #category : 'actions' }

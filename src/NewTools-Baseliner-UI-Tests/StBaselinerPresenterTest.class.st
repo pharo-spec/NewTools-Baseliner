@@ -50,6 +50,20 @@ StBaselinerPresenterTest >> profileNamed: aString [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> saveAndCancel [
+	"Ask the presenter to save, and answer the preview it shows after cancelling it"
+
+	| preview |
+	preview := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			preview := dialog presenter.
+			dialog close ]
+		during: [ presenter saveDocument ].
+	^ preview
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> selectElement: aName [
 	"Select the element aName in the tree, under its category"
 
@@ -116,6 +130,55 @@ StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	self deny: (self findingKinds includes: #unloadedPackage).
 	presenter codeCheckBox state: true.
 	self assert: (self findingKinds includes: #unloadedPackage)
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
+
+	self useDocumentOnFile.
+	presenter applyTransformation: (BslAddPackage name: 'Extra').
+	self assert: (self saveAndCancel descriptionLabel label includesSubstring: '1 error')
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testSavingABaselineWithoutErrorsDoesNotWarn [
+
+	self useDocumentOnFile.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self deny: (self saveAndCancel descriptionLabel label includesSubstring: 'error')
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
+
+	self useDocumentOnFile.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter saveDocument ].
+	self assert: presenter model hasUnsavedChanges.
+	self assert: presenter undoButton isEnabled
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testSavingShowsTheChangesToSave [
+
+	| preview |
+	self useDocumentOnFile.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	preview := self saveAndCancel.
+	self assert: preview diff rightText equals: (presenter model sourceOf: #baseline:).
+	self assert: (preview descriptionLabel label includesSubstring: presenter model origin description)
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
+
+	self useDocumentOnFile.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	SpWindowSimulateOpenModal value: [ :dialog | dialog beOk ] during: [ presenter saveDocument ].
+	self deny: presenter model hasUnsavedChanges.
+	self assert: (presenter model origin file contents includesSubstring: 'spec package: ''Model''').
+	self deny: presenter saveButton isEnabled.
+	self deny: presenter undoButton isEnabled
 ]
 
 { #category : 'tests' }
@@ -241,6 +304,24 @@ StBaselinerPresenterTest >> testTheProfilesAreThoseOfTheDocument [
 	self assert: presenter profileList selectedItem equals: BslProfile current
 ]
 
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testTheSaveButtonIsDisabledForADocumentGivenAsText [
+
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self deny: presenter saveButton isEnabled
+]
+
+{ #category : 'tests - saving' }
+StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges [
+
+	self useDocumentOnFile.
+	self deny: presenter saveButton isEnabled.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: presenter saveButton isEnabled.
+	presenter undo.
+	self deny: presenter saveButton isEnabled
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheSummaryCountsTheFindings [
 
@@ -293,4 +374,11 @@ StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 	presenter undo.
 	self assert: self packageNames equals: #( 'Core' 'UI' ).
 	self assert: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useDocumentOnFile [
+	"Look at a document on a Tonel file, which can be saved, instead of one given as text"
+
+	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnFileWithBaseline: self declarations)
 ]

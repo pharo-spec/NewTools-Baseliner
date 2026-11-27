@@ -28,6 +28,17 @@ StBaselinerChangesPresenterTest >> testDoesNotChangeTheDocument [
 ]
 
 { #category : 'tests' }
+StBaselinerChangesPresenterTest >> testShowsAnyChangesWithTheirDescription [
+
+	| changes |
+	changes := { BslMethodChange instanceAddRequirement }.
+	presenter description: 'Save these changes' changes: changes.
+	self assert: presenter descriptionLabel label equals: 'Save these changes'.
+	self assert: presenter diff leftText equals: changes first oldSource.
+	self assert: presenter diff rightText equals: changes first newSource
+]
+
+{ #category : 'tests' }
 StBaselinerChangesPresenterTest >> testShowsTheDescription [
 
 	self assert: presenter descriptionLabel label equals: 'Add the package ''UI'''
