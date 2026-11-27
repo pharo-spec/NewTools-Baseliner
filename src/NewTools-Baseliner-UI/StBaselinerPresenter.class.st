@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Check the code"" also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image.
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Vs Image"", next to ""Validate"", also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image.
 
 ## Examples
 
@@ -20,7 +20,7 @@ StBaselinerPresenter exampleBaseliner
 ## Usage
 
 1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
-2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Check the code"" validate again the current one.
+2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Vs Image"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.
 5. `report` answers the `BslValidationReport` of the last validation.
@@ -45,7 +45,8 @@ Class {
 		'version',
 		'summaryLabel',
 		'undoButton',
-		'saveButton'
+		'saveButton',
+		'editToolbar'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -228,8 +229,9 @@ StBaselinerPresenter >> defaultLayout [
 		  add: (SpBoxLayout newLeftToRight
 			   spacing: 10;
 			   add: toolbar expand: false;
+			   add: codeCheckBox expand: false fill: false padding: 0;
 			   add: profileList withConstraints: [ :constraints | constraints width: 160 ];
-			   add: codeCheckBox expand: false;
+			   add: editToolbar;
 			   yourself)
 		  expand: false;
 		  add: (SpPanedLayout newTopToBottom
@@ -388,8 +390,8 @@ StBaselinerPresenter >> initializePresenters [
 		               help: 'The platform whose packages, groups and projects the tree shows';
 		               yourself.
 	codeCheckBox := self newCheckBox
-		                label: 'Check the code';
-		                help: 'Also compare the baseline with the code of its packages loaded in this image';
+		                label: 'Vs Image';
+		                help: 'Also compare the baseline with the code of its packages loaded in this image (level 2 checks)';
 		                yourself.
 	elementTree := self newEasyTreeListView
 		               display: [ :each | self labelOf: each ];
@@ -446,9 +448,11 @@ StBaselinerPresenter >> initializeToolbar [
 			            help: 'Check the baseline again under all its profiles';
 			            action: [ self validateBaseline ];
 			            yourself);
-		           add: saveButton;
-		           add: undoButton;
-		           yourself
+		           yourself.
+	editToolbar := self newToolbar
+		               add: saveButton;
+		               addItemRight: undoButton;
+		               yourself
 ]
 
 { #category : 'initialization' }
