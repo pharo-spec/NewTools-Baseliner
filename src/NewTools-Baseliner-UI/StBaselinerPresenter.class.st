@@ -20,7 +20,7 @@ StBaselinerPresenter exampleBaseliner
 ## Usage
 
 1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
-2. Each new document (`model:`) refills the profiles and validates it again; ""Validate"" and ""Check the code"" validate again the current one.
+2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Check the code"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.
 5. `report` answers the `BslValidationReport` of the last validation.
@@ -196,6 +196,8 @@ StBaselinerPresenter >> connectPresenters [
 	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
 	codeCheckBox whenChangedDo: [ self validateBaseline ].
 	elementTree whenSelectedItemChangedDo: [ :each | self showElement: each ].
+	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
+	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
 	findingTable whenSelectedItemChangedDo: [ :each | each ifNotNil: [ self showFinding: each ] ]
 ]
 
@@ -208,6 +210,15 @@ StBaselinerPresenter >> count: anInteger of: aNoun [
 		  (anInteger = 1
 			   ifTrue: [ aNoun ]
 			   ifFalse: [ aNoun , 's' ]) }
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> defaultElementPath [
+	"The path of the element selected when a baseline is shown: its first project, or its first package when it has no project"
+
+	#( #projects #packages ) do: [ :category |
+		(self elementsIn: category) ifNotEmpty: [ :elements | ^ self elementPathOf: elements first name ] ].
+	^ #(  )
 ]
 
 { #category : 'layout' }
@@ -278,7 +289,6 @@ StBaselinerPresenter >> documentChanged [
 
 	self showProfile: self profile.
 	self validateBaseline.
-	detailsText text: ''.
 	self updateButtons
 ]
 
@@ -470,6 +480,7 @@ StBaselinerPresenter >> labelOf: anItem [
 StBaselinerPresenter >> modelChanged [
 	"Show the profiles of the new document, the current Pharo first selected, and validate it"
 
+	self model ifNil: [ ^ self ].
 	profileList items: self model profiles.
 	profileList selectItem: ((self model profiles includes: BslProfile current)
 		 ifTrue: [ BslProfile current ]
@@ -670,6 +681,17 @@ StBaselinerPresenter >> saveDocument [
 	self documentChanged
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> selectElementNamed: aName [
+	"Select the element aName when the tree shows it, otherwise the default element; nothing when there is none"
+
+	| path |
+	path := aName ifNil: [ #(  ) ] ifNotNil: [ self elementPathOf: aName ].
+	path ifEmpty: [ path := self defaultElementPath ].
+	path ifEmpty: [ ^ elementTree unselectAll ].
+	elementTree selectPath: path
+]
+
 { #category : 'private - showing' }
 StBaselinerPresenter >> showElement: anItem [
 	"Show the details of anItem, a spec, and its declaration"
@@ -696,14 +718,17 @@ StBaselinerPresenter >> showLocation: aSourceLocation [
 
 { #category : 'private - showing' }
 StBaselinerPresenter >> showProfile: aProfile [
-	"Show the packages, groups and projects of the baseline under aProfile; none when Metacello cannot read it there (the findings say why)"
+	"Show the packages, groups and projects of the baseline under aProfile; none when Metacello cannot read it there (the findings say why). The element selected before stays selected when it is still there, otherwise the default one is (selectElementNamed:)"
 
+	| selectedName |
+	selectedName := elementTree selectedItem ifNotNil: [ :item | item isString ifFalse: [ item name ] ].
 	version := aProfile ifNotNil: [
 		           [ self model versionFor: aProfile ]
 			           on: Error
 			           do: [ nil ] ].
 	elementTree roots: self categories.
-	elementTree expandRoots
+	elementTree expandRoots.
+	self selectElementNamed: selectedName
 ]
 
 { #category : 'accessing - presenters' }
@@ -769,5 +794,5 @@ StBaselinerPresenter >> validateBaseline [
 { #category : 'accessing' }
 StBaselinerPresenter >> windowTitle [
 
-	^ 'Baseliner: ' , self model baselineClassName
+	^ self model ifNil: [ 'Baseliner' ] ifNotNil: [ :document | 'Baseliner: ' , document baselineClassName ]
 ]

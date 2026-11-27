@@ -80,6 +80,12 @@ StBaselinerPresenterTest >> setUp [
 ]
 
 { #category : 'tests' }
+StBaselinerPresenterTest >> testAPresenterWithoutDocumentHasAPlainTitle [
+
+	self assert: StBaselinerPresenter new windowTitle equals: 'Baseliner'
+]
+
+{ #category : 'tests' }
 StBaselinerPresenterTest >> testAProfileThatCannotBeReadShowsNoElement [
 
 	presenter model: (self documentWithBaseline: 'spec package: ''X''. spec group: ''X'' with: #( ''A'' )').
@@ -295,6 +301,14 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 		equals: #( 'Set the repository...' 'Set what it loads...' 'Remove the project' )
 ]
 
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testTheDefaultIsSelectedWhenTheSelectedElementGoesAway [
+
+	self selectElement: 'UI'.
+	presenter applyTransformation: (BslRemovePackage name: 'UI').
+	self assert: presenter elementTree selectedItem name equals: 'Clap'
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheErrorsComeFirst [
 
@@ -306,6 +320,21 @@ StBaselinerPresenterTest >> testTheErrorsComeFirst [
 StBaselinerPresenterTest >> testTheFindingsAreShown [
 
 	self assert: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testTheFirstProjectIsSelected [
+
+	self assert: presenter elementTree selectedItem name equals: 'Clap'
+]
+
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testTheFirstProjectIsStillSelectedOnceTheWindowIsOpen [
+	"The Morphic tree loses a nested path selected before it is opened with its roots expanded (Spec bug, see StBaselinerPresenter>>connectPresenters)"
+
+	| window |
+	window := presenter open.
+	[ self assert: presenter elementTree selectedItem name equals: 'Clap' ] ensure: [ window close ]
 ]
 
 { #category : 'tests - transformations' }
@@ -355,6 +384,21 @@ StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges
 	self assert: presenter saveButton isEnabled.
 	presenter undo.
 	self deny: presenter saveButton isEnabled
+]
+
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testTheSelectedElementIsShown [
+
+	self assert: (presenter detailsText text asString includesSubstring: 'Clap').
+	self assert: (presenter sourceCode text asString includesSubstring: 'spec baseline: ''Clap''')
+]
+
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testTheSelectedElementStaysSelectedAfterAnEdit [
+
+	self selectElement: 'UI'.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: presenter elementTree selectedItem name equals: 'UI'
 ]
 
 { #category : 'tests' }
@@ -416,6 +460,15 @@ StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 	presenter undo.
 	self assert: self packageNames equals: #( 'Core' 'UI' ).
 	self assert: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - selection' }
+StBaselinerPresenterTest >> testWithoutProjectTheFirstPackageIsSelected [
+
+	presenter := StBaselinerPresenter
+		             newApplication: SpApplication new
+		             model: (self documentWithBaseline: 'spec package: ''Core''. spec package: ''UI''').
+	self assert: presenter elementTree selectedItem name equals: 'Core'
 ]
 
 { #category : 'helpers' }
