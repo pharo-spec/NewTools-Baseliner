@@ -414,6 +414,7 @@ StBaselinerPresenter >> initializePresenters [
 
 { #category : 'initialization' }
 StBaselinerPresenter >> initializeToolbar [
+	"The items added on the right of a toolbar are laid out from its right end: the last one added is the leftmost"
 
 	saveButton := self newToolbarButton
 		              label: 'Save';
@@ -437,12 +438,6 @@ StBaselinerPresenter >> initializeToolbar [
 			            action: [ self openFromImage ];
 			            yourself);
 		           add: (self newToolbarButton
-			            label: 'From file...';
-			            icon: (self iconNamed: #folder);
-			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
-			            action: [ self openFromFile ];
-			            yourself);
-		           add: (self newToolbarButton
 			            label: 'Validate';
 			            icon: (self iconNamed: #smallOk);
 			            help: 'Check the baseline again under all its profiles';
@@ -451,6 +446,12 @@ StBaselinerPresenter >> initializeToolbar [
 		           yourself.
 	editToolbar := self newToolbar
 		               add: saveButton;
+		               addItemRight: (self newToolbarButton
+				                label: 'From file...';
+				                icon: (self iconNamed: #folder);
+				                help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
+				                action: [ self openFromFile ];
+				                yourself);
 		               addItemRight: undoButton;
 		               yourself
 ]
