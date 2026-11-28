@@ -1,0 +1,174 @@
+"
+I am the repository access of the image: I answer from the clones Iceberg knows, and ask GitHub for push rights through `IceGitHubAPI`, with the credentials of Iceberg. See `BslRepositoryAccess`.
+
+## Examples
+
+```
+BslIcebergRepositoryAccess instanceDefault
+```
+
+## Design Rationale
+
+- I find the clone of a project URL as Metacello's integration of Iceberg does (`IceProviderRepositoryType>>guessRegisteredRepository`): the valid repository named as the project. A clone found by Metacello is the one I answer about, and `clone:` goes through the same integration (`IceMetacelloRepositoryType>>mcRepository`), so the clone is made and registered as Metacello makes it.
+- `repositories:` replaces Iceberg's registry by other repositories, so that I can answer about repositories that are not registered, without changing the registry.
+- Changes not committed are those of the code loaded in the image (`IceRepository>>isModified`): it is what a commit made from the image would contain.
+
+## Usage
+
+Created with `new`, answering about the registry of Iceberg. Project URLs of hosting services only (`github://`, `gitlab://`, `bitbucket://`, `git://`): a `gitlocal://` URL names no project.
+
+## Implementation Notes
+
+- A detached head has neither unpushed commits nor is behind: it has no branch to compare with its remote.
+- `pushRightsOf:` answers `#unknown` when Iceberg has no GitHub credentials (GitHub tells the permissions only to an authenticated user) and when the request fails. When GitHub refuses the credentials, `IceGitHubAPI` asks the user to log in before failing.
+"
+Class {
+	#name : 'BslIcebergRepositoryAccess',
+	#superclass : 'BslRepositoryAccess',
+	#instVars : [
+		'repositories',
+		'gitHub'
+	],
+	#category : 'NewTools-Baseliner-Release',
+	#package : 'NewTools-Baseliner-Release'
+}
+
+{ #category : 'instances' }
+BslIcebergRepositoryAccess class >> instanceDefault [
+
+	<sampleInstance>
+	^ self new
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> branchOf: aProjectUrl [
+
+	| head |
+	head := (self repositoryAt: aProjectUrl) head.
+	^ head isBranch ifTrue: [ head name ]
+]
+
+{ #category : 'operations' }
+BslIcebergRepositoryAccess >> clone: aProjectUrl [
+	"Through Metacello's integration of Iceberg, which clones the default branch and registers the clone in Iceberg"
+
+	(self isCloned: aProjectUrl) ifTrue: [ ^ self ].
+	(IceMetacelloRepositoryType for: aProjectUrl) mcRepository
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
+
+	| repository tag walk |
+	repository := self repositoryAt: aProjectUrl.
+	tag := repository tags detect: [ :each | each name = aTagName ] ifNone: [ NotFound signalFor: aTagName in: aProjectUrl ].
+	walk := repository newCommitWalk.
+	^ [
+		  walk
+			  fromCommit: repository headCommit;
+			  uptoCommit: tag commit.
+		  walk commits collect: [ :each | self subjectOf: each comment ] ] ensure: [ walk close ]
+]
+
+{ #category : 'operations' }
+BslIcebergRepositoryAccess >> fetch: aProjectUrl [
+
+	(self repositoryAt: aProjectUrl) fetch
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> gitHub [
+
+	^ gitHub ifNil: [ gitHub := IceGitHubAPI new ]
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> gitHubPrefix [
+
+	^ 'github://'
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> hasUncommittedChanges: aProjectUrl [
+
+	^ (self repositoryAt: aProjectUrl) isModified
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
+
+	| head |
+	head := (self repositoryAt: aProjectUrl) head.
+	head isBranch ifFalse: [ ^ false ].
+	^ head hasUpstream not or: [ head outgoingCommits isNotEmpty ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> isBehind: aProjectUrl [
+
+	| head |
+	head := (self repositoryAt: aProjectUrl) head.
+	^ head isBranch and: [ head hasUpstream and: [ head incomingCommits isNotEmpty ] ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> isCloned: aProjectUrl [
+
+	^ (self repositoryAt: aProjectUrl ifAbsent: [ nil ]) isNotNil
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> pushRightsOf: aProjectUrl [
+	"Asked to GitHub with the credentials of Iceberg. Unknown for the other hosts, without credentials, or when GitHub does not answer"
+
+	| path |
+	(aProjectUrl beginsWith: self gitHubPrefix) ifFalse: [ ^ #unknown ].
+	self gitHub credentials ifNil: [ ^ #unknown ].
+	path := (aProjectUrl allButFirst: self gitHubPrefix size) substrings: '/'.
+	^ [
+		  (self gitHub canPushTo: path first project: path second)
+			  ifTrue: [ #granted ]
+			  ifFalse: [ #denied ] ]
+		  on: Error
+		  do: [ #unknown ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> repositories [
+	"The Iceberg repositories I look clones up in: Iceberg's registry unless I was given others"
+
+	^ repositories ifNil: [ IceRepository registry ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> repositories: aCollection [
+
+	repositories := aCollection
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> repositoryAt: aProjectUrl [
+
+	^ self repositoryAt: aProjectUrl ifAbsent: [ self repositoryNotFound: aProjectUrl ]
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> repositoryAt: aProjectUrl ifAbsent: aBlock [
+	"The clone of aProjectUrl, found as Metacello's integration of Iceberg finds it: a valid repository named as the project"
+
+	| name |
+	name := (IceMetacelloRepositoryType for: aProjectUrl) projectName.
+	^ self repositories detect: [ :each | each name = name and: [ each isValid ] ] ifNone: aBlock
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> subjectOf: aCommitMessage [
+
+	^ aCommitMessage lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> tagsOf: aProjectUrl [
+
+	^ (self repositoryAt: aProjectUrl) tagNames
+]

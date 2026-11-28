@@ -1,0 +1,233 @@
+"
+I test `BslIcebergRepositoryAccess` on real git repositories: each test creates repositories in a temporary directory, not registered in Iceberg (the access is given them with `repositories:`), with a bare repository as their remote, and deletes them afterwards. Commits change a file, not packages, so nothing is loaded in the image.
+
+Push rights through GitHub are not tested: it needs the network and credentials.
+"
+Class {
+	#name : 'BslIcebergRepositoryAccessTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'directory',
+		'repository',
+		'access',
+		'created'
+	],
+	#category : 'NewTools-Baseliner-Release-Tests',
+	#package : 'NewTools-Baseliner-Release-Tests'
+}
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> addRemote [
+	"Give my repository a bare repository as its origin"
+
+	created add: (IceRepositoryCreator new
+		 location: directory / 'remote.git';
+		 beBare;
+		 createNewRepositoryNamed: 'remote').
+	repository addRemote: (IceGitRemote name: 'origin' url: self remoteUrl)
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> clap [
+
+	^ 'github://pharo-contributions/Clap'
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> cloneOfRemote [
+	"Another clone of the origin of my repository, as somebody else's machine has"
+
+	| clone |
+	clone := IceRepositoryCreator new
+		         remote: (IceGitRemote url: self remoteUrl);
+		         location: directory / 'Elsewhere';
+		         createRepository.
+	created add: clone.
+	self configureIdentityOf: clone.
+	^ clone
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> commit: aMessage in: aRepository [
+	"Commit a change of a file that holds aMessage, without any package"
+
+	| file |
+	file := aRepository location / 'notes.txt'.
+	file ensureDelete.
+	file writeStreamDo: [ :stream | stream nextPutAll: aMessage ].
+	aRepository addFileToIndex: 'notes.txt'.
+	^ aRepository commitIndexWithMessage: aMessage andParents: (aRepository head isUnbornBranch
+		   ifTrue: [ #(  ) ]
+		   ifFalse: [ { aRepository headCommit } ])
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> configureIdentityOf: aRepository [
+
+	aRepository repositoryHandle config
+		username: 'Baseliner Tests';
+		email: 'baseliner@pharo.org'
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> newRepositoryNamed: aName [
+	"A git repository of my directory, not registered in Iceberg, with its own identity to commit"
+
+	| newRepository |
+	newRepository := IceRepositoryCreator new
+		                 location: directory / aName;
+		                 subdirectory: 'src';
+		                 createNewRepositoryNamed: aName.
+	created add: newRepository.
+	self configureIdentityOf: newRepository.
+	^ newRepository
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> push [
+
+	repository branch pushTo: repository origin
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> remoteUrl [
+
+	^ (directory / 'remote.git') resolve asZnUrl asString
+]
+
+{ #category : 'running' }
+BslIcebergRepositoryAccessTest >> setUp [
+
+	super setUp.
+	directory := (FileReference newTempFilePrefix: 'baseliner-' suffix: '') ensureCreateDirectory.
+	created := OrderedCollection new.
+	repository := self newRepositoryNamed: 'Clap'.
+	self commit: 'First' in: repository.
+	repository headCommit createTag: 'v1.0.0'.
+	self commit: 'Fix the parser' in: repository.
+	self commit: 'Add an option' in: repository.
+	access := BslIcebergRepositoryAccess new repositories: { repository }
+]
+
+{ #category : 'running' }
+BslIcebergRepositoryAccessTest >> tearDown [
+
+	created do: [ :each | each free ].
+	directory ensureDeleteAll.
+	super tearDown
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testBranchOf [
+
+	self assert: (access branchOf: self clap) equals: 'master'
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testBranchOfDetachedHead [
+
+	(repository tagNamed: 'v1.0.0') commit checkoutWithStrategy: IceCheckoutDoNotLoadPackages new.
+	self assert: (access branchOf: self clap) isNil
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testCommitsSince [
+
+	self assert: (access commitsOf: self clap since: 'v1.0.0') asArray equals: #( 'Add an option' 'Fix the parser' )
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testCommitsSinceAnswersSubjectLines [
+
+	self
+		commit: 'Add a command
+
+The command lists the options.'
+		in: repository.
+	self assert: (access commitsOf: self clap since: 'v1.0.0') first equals: 'Add a command'
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testCommitsSinceTagOfHead [
+
+	repository headCommit createTag: 'v1.1.0'.
+	self assert: (access commitsOf: self clap since: 'v1.1.0') isEmpty
+]
+
+{ #category : 'tests - errors' }
+BslIcebergRepositoryAccessTest >> testCommitsSinceUnknownTagRaisesNotFound [
+
+	self should: [ access commitsOf: self clap since: 'v9.0.0' ] raise: NotFound
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testHasNoUnpushedCommitsOncePushed [
+
+	self addRemote.
+	self push.
+	self deny: (access hasUnpushedCommits: self clap)
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testHasUnpushedCommitsAfterLocalCommit [
+
+	self addRemote.
+	self push.
+	self commit: 'Not pushed yet' in: repository.
+	self assert: (access hasUnpushedCommits: self clap)
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testHasUnpushedCommitsWithoutRemoteBranch [
+
+	self addRemote.
+	self assert: (access hasUnpushedCommits: self clap)
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testIsBehindOnceFetched [
+
+	| elsewhere |
+	self addRemote.
+	self push.
+	elsewhere := self cloneOfRemote.
+	self commit: 'Pushed from elsewhere' in: elsewhere.
+	elsewhere branch pushTo: elsewhere origin.
+	self deny: (access isBehind: self clap).
+	access fetch: self clap.
+	self assert: (access isBehind: self clap).
+	self deny: (access hasUnpushedCommits: self clap)
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testIsCloned [
+
+	self assert: (access isCloned: self clap).
+	self deny: (access isCloned: 'github://pharo-contributions/Unknown')
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testLatestVersionTagOf [
+
+	repository headCommit createTag: 'v1.1.0'.
+	self assert: (access latestVersionTagOf: self clap) equals: (BslVersionTag fromString: 'v1.1.0')
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testPushRightsOutsideGitHubAreUnknown [
+
+	self assert: (access pushRightsOf: 'gitlab://pharo-contributions/Clap') equals: #unknown
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testTagsOf [
+
+	repository headCommit createTag: 'release-3'.
+	self assert: (access tagsOf: self clap) asSet equals: #( 'v1.0.0' 'release-3' ) asSet
+]
+
+{ #category : 'tests - errors' }
+BslIcebergRepositoryAccessTest >> testTagsOfNotClonedRaisesNotFound [
+
+	self should: [ access tagsOf: 'github://pharo-contributions/Unknown' ] raise: NotFound
+]

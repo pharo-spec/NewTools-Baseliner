@@ -1,0 +1,128 @@
+"
+I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it) and I clone and fetch it.
+
+A repository is named by its project URL, `type://owner/name` (for example `github://pharo-spec/NewTools-Baseliner`): the repository description of a baseline without its version and path.
+
+## Examples
+
+```
+BslRepositoryAccess exampleRecordedFacts
+```
+
+## Design Rationale
+
+- I am abstract so that the release tree, plan and runner never depend on Iceberg: `BslIcebergRepositoryAccess` answers from the clones of the image, `BslRecordedRepositoryAccess` from facts given up front, the way MVS has `MetacelloMVSRepositorySource` and `MetacelloMVSRecordedSource`.
+- I answer raw facts (tag names, subject lines, booleans). Interpreting them (which tag is the latest version, the state of a project in a release) belongs to my clients; only `latestVersionTagOf:` is defined here, once for all, with `BslVersionTag`.
+- Push rights are one of three symbols, `#granted`, `#denied` and `#unknown`, because a host other than GitHub cannot tell, and a release treats an unknown right differently from a denied one.
+
+## Usage
+
+Asking about a repository that this machine has not cloned signals `NotFound`; `isCloned:`, `clone:` and `pushRightsOf:` do not need a clone. Questions about the branch, the unpushed commits and being behind are about the branch checked out, the release candidate; `isBehind:` is as of the last `fetch:`.
+"
+Class {
+	#name : 'BslRepositoryAccess',
+	#superclass : 'Object',
+	#category : 'NewTools-Baseliner-Release',
+	#package : 'NewTools-Baseliner-Release'
+}
+
+{ #category : 'examples' }
+BslRepositoryAccess class >> exampleRecordedFacts [
+	"What a release asks about the repository of Clap, answered by a recorded access: two commits after its latest version tag, and behind its remote"
+
+	<example>
+	| access url |
+	access := BslRecordedRepositoryAccess instanceClap.
+	url := 'github://pharo-contributions/Clap'.
+	^ {
+		  (#branch -> (access branchOf: url)).
+		  (#latestVersionTag -> (access latestVersionTagOf: url)).
+		  (#commitsSinceLatestVersionTag -> (access commitsOf: url since: (access latestVersionTagOf: url) name)).
+		  (#hasUncommittedChanges -> (access hasUncommittedChanges: url)).
+		  (#hasUnpushedCommits -> (access hasUnpushedCommits: url)).
+		  (#isBehind -> (access isBehind: url)).
+		  (#pushRights -> (access pushRightsOf: url)) } asOrderedDictionary inspect
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> branchOf: aProjectUrl [
+	"The name of the branch checked out in the clone of aProjectUrl: the release candidate. nil when no branch is checked out (detached head)"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'operations' }
+BslRepositoryAccess >> clone: aProjectUrl [
+	"Clone aProjectUrl as Metacello would, unless this machine already has a clone"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
+	"The subject lines of the commits of the checked-out head of the clone of aProjectUrl that aTagName does not contain, the newest first"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'operations' }
+BslRepositoryAccess >> fetch: aProjectUrl [
+	"Bring the remote branches and tags of the clone of aProjectUrl up to date"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> hasUncommittedChanges: aProjectUrl [
+	"Whether code of the clone of aProjectUrl was changed in the image and not committed"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
+	"Whether the checked-out branch of the clone of aProjectUrl has commits that its remote branch does not have, or no remote branch at all"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> isBehind: aProjectUrl [
+	"Whether the remote branch of the checked-out branch of aProjectUrl has commits the branch does not have, as of the last fetch"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> isCloned: aProjectUrl [
+	"Whether this machine has a clone of aProjectUrl (type://owner/name, without version nor path)"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> latestVersionTagOf: aProjectUrl [
+	"The highest vX.Y.Z tag of the clone of aProjectUrl (a BslVersionTag), nil when it has none"
+
+	^ BslVersionTag highestIn: (self tagsOf: aProjectUrl)
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> pushRightsOf: aProjectUrl [
+	"Whether the user may push to aProjectUrl: #granted, #denied, or #unknown when the host cannot tell"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'private' }
+BslRepositoryAccess >> repositoryNotFound: aProjectUrl [
+
+	^ NotFound signalFor: aProjectUrl
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> tagsOf: aProjectUrl [
+	"The names of all the tags of the clone of aProjectUrl"
+
+	^ self subclassResponsibility
+]

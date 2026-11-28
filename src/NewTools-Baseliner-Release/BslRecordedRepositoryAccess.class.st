@@ -1,0 +1,217 @@
+"
+I am a repository access that answers from facts given up front: for each project URL a linear history of commit subject lines, tags on its commits, the branch checked out, push rights and the states not committed, not pushed, behind and not cloned. I record the fetches and the clones I am asked for. See `BslRepositoryAccess`.
+
+## Examples
+
+```
+BslRecordedRepositoryAccess instanceClap
+```
+
+## Design Rationale
+
+- The history is linear: the commits after a tag are those after its index. Branches and merges are not needed to tell what a release does.
+- By default a declared repository is cloned, on `master`, clean, pushed, up to date, and may be pushed to: a test declares only what differs.
+
+## Usage
+
+Built with `repository:commits:`, then `repository:tag:at:`, `repository:branch:`, `repository:pushRights:` and the `be…:` messages. Mutable, made for one test or one example. Asking about a repository not declared signals `NotFound`, as asking about one not cloned.
+"
+Class {
+	#name : 'BslRecordedRepositoryAccess',
+	#superclass : 'BslRepositoryAccess',
+	#instVars : [
+		'histories',
+		'tags',
+		'branches',
+		'states',
+		'pushRights',
+		'fetches',
+		'clones'
+	],
+	#category : 'NewTools-Baseliner-Release',
+	#package : 'NewTools-Baseliner-Release'
+}
+
+{ #category : 'instances' }
+BslRecordedRepositoryAccess class >> instanceClap [
+
+	<sampleInstance>
+	| url |
+	url := 'github://pharo-contributions/Clap'.
+	^ self new
+		  repository: url commits: #( 'First' 'Add the parser' 'Fix the parser' 'Add an option' );
+		  repository: url tag: 'v1.0.0' at: 1;
+		  repository: url tag: 'v1.1.0' at: 2;
+		  beBehind: url;
+		  yourself
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> beBehind: aProjectUrl [
+
+	(self statesAt: aProjectUrl) add: #behind
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> beDirty: aProjectUrl [
+
+	(self statesAt: aProjectUrl) add: #dirty
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> beNotCloned: aProjectUrl [
+
+	(self statesAt: aProjectUrl) add: #notCloned
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> beUnpushed: aProjectUrl [
+
+	(self statesAt: aProjectUrl) add: #unpushed
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> branchOf: aProjectUrl [
+
+	self clonedStatesAt: aProjectUrl.
+	^ branches at: aProjectUrl ifAbsent: [ 'master' ]
+]
+
+{ #category : 'operations' }
+BslRecordedRepositoryAccess >> clone: aProjectUrl [
+
+	(self isCloned: aProjectUrl) ifTrue: [ ^ self ].
+	(self statesAt: aProjectUrl) remove: #notCloned.
+	clones add: aProjectUrl
+]
+
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> clonedStatesAt: aProjectUrl [
+	"My states of aProjectUrl, which must be cloned as git commands need a clone"
+
+	(self isCloned: aProjectUrl) ifFalse: [ self repositoryNotFound: aProjectUrl ].
+	^ self statesAt: aProjectUrl
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> clones [
+	"The project URLs I cloned, in order"
+
+	^ clones
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
+
+	| tagged |
+	self clonedStatesAt: aProjectUrl.
+	tagged := (self tagsAt: aProjectUrl) at: aTagName ifAbsent: [ NotFound signalFor: aTagName in: aProjectUrl ].
+	^ ((histories at: aProjectUrl) allButFirst: tagged) reversed
+]
+
+{ #category : 'operations' }
+BslRecordedRepositoryAccess >> fetch: aProjectUrl [
+
+	self clonedStatesAt: aProjectUrl.
+	fetches add: aProjectUrl
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> fetches [
+	"The project URLs I was asked to fetch, in order"
+
+	^ fetches
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> hasUncommittedChanges: aProjectUrl [
+
+	^ (self clonedStatesAt: aProjectUrl) includes: #dirty
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
+
+	^ (self clonedStatesAt: aProjectUrl) includes: #unpushed
+]
+
+{ #category : 'initialization' }
+BslRecordedRepositoryAccess >> initialize [
+
+	super initialize.
+	histories := Dictionary new.
+	tags := Dictionary new.
+	branches := Dictionary new.
+	states := Dictionary new.
+	pushRights := Dictionary new.
+	fetches := OrderedCollection new.
+	clones := OrderedCollection new
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> isBehind: aProjectUrl [
+
+	^ (self clonedStatesAt: aProjectUrl) includes: #behind
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> isCloned: aProjectUrl [
+
+	^ ((self statesAt: aProjectUrl) includes: #notCloned) not
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> pushRightsOf: aProjectUrl [
+
+	self statesAt: aProjectUrl.
+	^ pushRights at: aProjectUrl ifAbsent: [ #granted ]
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl branch: aBranchName [
+	"Check out aBranchName in aProjectUrl, or nothing (a detached head) when it is nil. master by default"
+
+	branches at: aProjectUrl put: aBranchName
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl commits: subjectLines [
+	"Declare aProjectUrl, cloned, with a linear history: subjectLines from the oldest commit to the checked-out head"
+
+	histories at: aProjectUrl put: subjectLines asArray.
+	tags at: aProjectUrl put: Dictionary new.
+	states at: aProjectUrl put: Set new
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl pushRights: aSymbol [
+	"#granted (by default), #denied or #unknown"
+
+	pushRights at: aProjectUrl put: aSymbol
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl tag: aTagName at: anIndex [
+	"Tag the commit at anIndex of the history of aProjectUrl (1 is the oldest)"
+
+	(self tagsAt: aProjectUrl) at: aTagName put: anIndex
+]
+
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> statesAt: aProjectUrl [
+
+	^ states at: aProjectUrl ifAbsent: [ self repositoryNotFound: aProjectUrl ]
+]
+
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> tagsAt: aProjectUrl [
+
+	^ tags at: aProjectUrl ifAbsent: [ self repositoryNotFound: aProjectUrl ]
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> tagsOf: aProjectUrl [
+
+	self clonedStatesAt: aProjectUrl.
+	^ (self tagsAt: aProjectUrl) keys
+]
