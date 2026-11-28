@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Vs Image"", next to ""Validate"", also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image.
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Vs Image"", next to ""Validate"", also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -443,15 +443,22 @@ StBaselinerPresenter >> initializeToolbar [
 			            help: 'Check the baseline again under all its profiles';
 			            action: [ self validateBaseline ];
 			            yourself);
+		           add: (self newToolbarButton
+			            label: 'Release...';
+			            icon: (self iconNamed: #publish);
+			            help:
+				            'Show which projects of this baseline and its dependencies need a release, and why the others cannot be released';
+			            action: [ self openRelease ];
+			            yourself);
 		           yourself.
 	editToolbar := self newToolbar
 		               add: saveButton;
 		               addItemRight: (self newToolbarButton
-				                label: 'From file...';
-				                icon: (self iconNamed: #folder);
-				                help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
-				                action: [ self openFromFile ];
-				                yourself);
+			                label: 'From file...';
+			                icon: (self iconNamed: #folder);
+			                help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
+			                action: [ self openFromFile ];
+			                yourself);
 		               addItemRight: undoButton;
 		               yourself
 ]
@@ -554,6 +561,25 @@ StBaselinerPresenter >> openFromImage [
 		                 on: CmCommandAborted
 		                 do: [ :exception | exception return: nil ].
 	baselineClass ifNotNil: [ self model: (BslBaselineDocument onClass: baselineClass) ]
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> openRelease [
+	"Open the release window of the baseline shown, released from its Iceberg clone"
+
+	self openReleaseWith: BslIcebergRepositoryAccess new
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> openReleaseWith: aRepositoryAccess [
+	"Open the release window of the baseline shown, whose repositories are read through aRepositoryAccess. Answer its presenter"
+
+	| release |
+	release := self
+		           instantiate: StBaselinerReleasePresenter
+		           on: (StBaselinerReleasePresenter build: (BslReleaseTree on: self model access: aRepositoryAccess)).
+	release open.
+	^ release
 ]
 
 { #category : 'actions' }

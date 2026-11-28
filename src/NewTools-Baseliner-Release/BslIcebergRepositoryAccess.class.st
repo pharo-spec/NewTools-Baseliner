@@ -20,14 +20,16 @@ Created with `new`, answering about the registry of Iceberg. Project URLs of hos
 ## Implementation Notes
 
 - A detached head has neither unpushed commits nor is behind: it has no branch to compare with its remote.
-- `pushRightsOf:` answers `#unknown` when Iceberg has no GitHub credentials (GitHub tells the permissions only to an authenticated user) and when the request fails. When GitHub refuses the credentials, `IceGitHubAPI` asks the user to log in before failing.
+- `pushRightsOf:` answers `#unknown` when Iceberg has no GitHub credentials (GitHub tells the permissions only to an authenticated user), when GitHub refuses them, and when the request fails. `IceGitHubAPI` opens a login window when GitHub refuses its credentials (`handleUnauthorized:`), so I first ask GitHub for the user, once, without that handling (`gitHubAcceptsCredentials`), and ask for push rights only with credentials it accepts: building a release tree never opens a window.
+- `projectUrlOfBaseline:` looks in the checked-out commit of each clone, not in its working copy, which lists only the packages loaded in the image; it names the project from the origin remote (`git@github.com:owner/name.git` is `github://owner/name`).
 "
 Class {
 	#name : 'BslIcebergRepositoryAccess',
 	#superclass : 'BslRepositoryAccess',
 	#instVars : [
 		'repositories',
-		'gitHub'
+		'gitHub',
+		'credentialsAccepted'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -126,6 +128,30 @@ BslIcebergRepositoryAccess >> gitHub [
 ]
 
 { #category : 'private' }
+BslIcebergRepositoryAccess >> gitHubAcceptsCredentials [
+	"Whether Iceberg has GitHub credentials and GitHub accepts them; asked once. IceGitHubAPI opens a login window when GitHub refuses its credentials (handleUnauthorized:): asking for the user first, without that handling, keeps a release from opening it"
+
+	^ credentialsAccepted ifNil: [
+		  credentialsAccepted := self gitHub credentials isNotNil and: [
+			                         [ self gitHubAnswers: 'user' ]
+				                         on: Error
+				                         do: [ false ] ] ]
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> gitHubAnswers: aPath [
+	"Whether GitHub answers the GET of aPath with a success, with the credentials of Iceberg, without asking for others when it refuses them"
+
+	| client response |
+	client := self gitHub newRequestTo: aPath.
+	response := [
+		            client
+			            get;
+			            response ] ensure: [ client close ].
+	^ response isSuccess
+]
+
+{ #category : 'private' }
 BslIcebergRepositoryAccess >> gitHubPrefix [
 
 	^ 'github://'
@@ -161,12 +187,28 @@ BslIcebergRepositoryAccess >> isCloned: aProjectUrl [
 ]
 
 { #category : 'accessing' }
+BslIcebergRepositoryAccess >> projectUrlOfBaseline: aBaselineClassName [
+	"Named from the origin remote of the clone whose checked-out commit has the package aBaselineClassName, as a baseline names it: github://owner/name for git@github.com:owner/name.git"
+
+	| repository remote |
+	repository := self repositories
+		              detect: [ :each | each isValid and: [ each headCommit includesPackageNamed: aBaselineClassName ] ]
+		              ifNone: [ ^ nil ].
+	remote := repository remoteNamed: 'origin' ifAbsent: [ ^ nil ].
+	^ (self schemeOfHost: remote host) ifNil: [ remote url ] ifNotNil: [ :scheme |
+		  '{1}://{2}/{3}' format: {
+			  scheme.
+			  remote owner.
+			  remote projectName } ]
+]
+
+{ #category : 'accessing' }
 BslIcebergRepositoryAccess >> pushRightsOf: aProjectUrl [
-	"Asked to GitHub with the credentials of Iceberg. Unknown for the other hosts, without credentials, or when GitHub does not answer"
+	"Asked to GitHub with the credentials of Iceberg. Unknown for the other hosts, without credentials or with credentials GitHub refuses, or when GitHub does not answer"
 
 	| path |
 	(aProjectUrl beginsWith: self gitHubPrefix) ifFalse: [ ^ #unknown ].
-	self gitHub credentials ifNil: [ ^ #unknown ].
+	self gitHubAcceptsCredentials ifFalse: [ ^ #unknown ].
 	path := (aProjectUrl allButFirst: self gitHubPrefix size) substrings: '/'.
 	^ [
 		  (self gitHub canPushTo: path first project: path second)
@@ -202,6 +244,16 @@ BslIcebergRepositoryAccess >> repositoryAt: aProjectUrl ifAbsent: aBlock [
 	| name |
 	name := (IceMetacelloRepositoryType for: aProjectUrl) projectName.
 	^ self repositories detect: [ :each | each name = name and: [ each isValid ] ] ifNone: aBlock
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> schemeOfHost: aHostName [
+	"The scheme Metacello names the repositories of aHostName with, nil for another host"
+
+	^ {
+		  ('github.com' -> 'github').
+		  ('gitlab.com' -> 'gitlab').
+		  ('bitbucket.org' -> 'bitbucket') } asDictionary at: aHostName ifAbsent: [ nil ]
 ]
 
 { #category : 'private' }

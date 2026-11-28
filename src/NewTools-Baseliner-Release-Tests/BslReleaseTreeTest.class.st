@@ -87,6 +87,17 @@ BslReleaseTreeTest >> setUp [
 ]
 
 { #category : 'tests' }
+BslReleaseTreeTest >> testBuildAgainReadsTheRepositoriesAgain [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	access beDirty: (self urlOf: 'Clap').
+	tree build.
+	self assert: (tree nodeNamed: 'Clap') stateText equals: 'not ready: changes not committed in the image'
+]
+
+{ #category : 'tests' }
 BslReleaseTreeTest >> testChildrenOfAProjectNotReleasedAtItsPinnedTag [
 
 	| tree |
@@ -298,6 +309,17 @@ BslReleaseTreeTest >> testDependencyWithoutBaselineAtItsHead [
 	self assert: clap reason equals: 'no BaselineOfClap at the checked-out commit'
 ]
 
+{ #category : 'tests' }
+BslReleaseTreeTest >> testDetailText [
+
+	| tree |
+	self clapNeedingRelease.
+	access repository: (self urlOf: 'Clap') pushRights: #unknown.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	self assert: tree root detailText equals: 'v1.0.0'.
+	self assert: (tree nodeNamed: 'Clap') detailText equals: '2 commits after v1.0.0 (push rights unknown)'
+]
+
 { #category : 'tests - not supported' }
 BslReleaseTreeTest >> testFollowsBranch [
 
@@ -334,6 +356,16 @@ BslReleaseTreeTest >> testNotOnGitHub [
 		equals: 'not on GitHub: gitlab://pharo-contributions/Clap:v1.0.0/src'
 ]
 
+{ #category : 'tests' }
+BslReleaseTreeTest >> testOnAccessFindsTheRepositoryOfTheRoot [
+
+	| tree |
+	tree := BslReleaseTree on: (self rootDeclaring: '') access: access.
+	tree build.
+	self assert: tree root projectUrl equals: (self urlOf: 'Root').
+	self assert: tree root state equals: #upToDate
+]
+
 { #category : 'tests - not supported' }
 BslReleaseTreeTest >> testPinnedToAnotherTagForm [
 
@@ -361,6 +393,15 @@ BslReleaseTreeTest >> testPinnedToDifferentTags [
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0') , (self pin: 'Commander' at: 'v2.0.0').
 	self assert: (tree nodeNamed: 'Commander') state equals: #notSupported.
 	self assert: (tree nodeNamed: 'Commander') reason equals: 'pinned to v2.0.0 by Root and v1.0.0 by Clap'
+]
+
+{ #category : 'tests' }
+BslReleaseTreeTest >> testRootInNoClone [
+
+	| tree |
+	tree := BslReleaseTree on: (self rootDeclaring: '') projectUrl: nil access: access.
+	tree build.
+	self assert: tree root stateText equals: 'not ready: no clone holds BaselineOfRoot'
 ]
 
 { #category : 'tests' }
@@ -395,6 +436,15 @@ BslReleaseTreeTest >> testRootUpToDate [
 	self assert: tree root isRoot.
 	self assert: tree root state equals: #upToDate.
 	self assert: tree root children isEmpty
+]
+
+{ #category : 'tests' }
+BslReleaseTreeTest >> testRootWithAnUndeclaredRequirementHasNoChildren [
+
+	| tree |
+	tree := self treeOn: (self rootDeclaring: 'spec package: ''Root-UI'' with: [ spec requires: #( ''Model'' ) ].').
+	self assert: tree root children isEmpty.
+	self assert: tree root state equals: #hasErrors
 ]
 
 { #category : 'tests' }

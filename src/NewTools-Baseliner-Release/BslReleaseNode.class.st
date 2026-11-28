@@ -152,6 +152,17 @@ BslReleaseNode >> commitsText [
 		  latestTag name }
 ]
 
+{ #category : 'printing' }
+BslReleaseNode >> detailText [
+	"What my state name does not say: why I am in this state, or what changed since my latest tag, and whether push rights are unknown. E.g. '3 commits after v1.0.0 (push rights unknown)'; empty when there is nothing to add"
+
+	^ String streamContents: [ :stream |
+		  (reason ifNil: [ self commitsText ]) ifNotNil: [ :text | stream nextPutAll: text ].
+		  rightsUnknown ifTrue: [
+			  stream position > 0 ifTrue: [ stream space ].
+			  stream nextPutAll: '(push rights unknown)' ] ]
+]
+
 { #category : 'testing' }
 BslReleaseNode >> isNotSupported [
 
@@ -286,11 +297,13 @@ BslReleaseNode >> stateName [
 BslReleaseNode >> stateText [
 	"My state as the release window shows it, e.g. 'needs release: 3 commits after v1.0.0'"
 
+	| details |
+	details := self detailText.
 	^ String streamContents: [ :stream |
 		  stream nextPutAll: self stateName.
-		  (reason ifNil: [ self commitsText ]) ifNotNil: [ :text |
-			  stream
-				  nextPutAll: ': ';
-				  nextPutAll: text ].
-		  rightsUnknown ifTrue: [ stream nextPutAll: ' (push rights unknown)' ] ]
+		  details ifNotEmpty: [
+			  stream nextPutAll: ((details beginsWith: '(')
+				   ifTrue: [ ' ' ]
+				   ifFalse: [ ': ' ]).
+			  stream nextPutAll: details ] ]
 ]

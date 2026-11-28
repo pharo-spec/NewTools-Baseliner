@@ -173,6 +173,17 @@ StBaselinerPresenterTest >> testOpeningFromTheImageShowsTheChosenBaseline [
 	self assert: presenter model origin baselineClass identicalTo: BaselineOfMetacello
 ]
 
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
+
+	| release |
+	release := presenter openReleaseWith: BslRecordedRepositoryAccess new.
+	[
+		self assert: release model root name equals: 'Probe'.
+		self assert: release model root stateText equals: 'not ready: no clone holds BaselineOfProbe' ] ensure: [
+		release withWindowDo: [ :window | window close ] ]
+]
+
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
 

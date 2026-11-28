@@ -277,6 +277,35 @@ BslIcebergRepositoryAccessTest >> testLatestVersionTagOf [
 ]
 
 { #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testProjectUrlOfBaselineInNoRepositoryIsNil [
+
+	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') isNil
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testProjectUrlOfBaselineOnAnotherHost [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	repository addRemote: (IceGitRemote name: 'origin' url: 'https://git.example.org/pharo-contributions/Clap.git').
+	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') equals: 'https://git.example.org/pharo-contributions/Clap.git'
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testProjectUrlOfBaselineOnGitHub [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	repository addRemote: (IceGitRemote name: 'origin' url: 'git@github.com:pharo-contributions/Clap.git').
+	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') equals: self clap
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testProjectUrlOfBaselineWithoutOriginIsNil [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') isNil
+]
+
+{ #category : 'tests' }
 BslIcebergRepositoryAccessTest >> testPushRightsOutsideGitHubAreUnknown [
 
 	self assert: (access pushRightsOf: 'gitlab://pharo-contributions/Clap') equals: #unknown

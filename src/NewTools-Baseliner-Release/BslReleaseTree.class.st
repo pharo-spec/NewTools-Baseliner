@@ -67,7 +67,7 @@ Release state, by `evaluate:releasing:` and `isReady:`, on the baseline that wou
 20. it has commits after its latest `vX.Y.Z` tag, or no such tag: otherwise ""up to date""
 21. the user may push to it: denied gives ""read only""; unknown gives ""needs release"" with the warning ""(push rights unknown)""; granted gives ""needs release"".
 
-The root goes through checks 6, 9 (it must already be cloned: ""not ready: no clone of ...""), 10, 13 and 15 to 21: it has no parent to declare or pin it.
+The root goes through checks 6, 9 (it must already be cloned: ""not ready: no clone holds BaselineOfRoot"" when the access finds no clone, ""not ready: no clone of ..."" for a URL given without clone), 10, 13 and 15 to 21: it has no parent to declare or pin it.
 
 ## Design Rationale
 
@@ -80,7 +80,7 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready: no cl
 
 ## Usage
 
-Nothing uses me yet: the release window (step 3 of the release plan) will. I am created with `on:projectUrl:access:`, given the projects to release with `releasing:`, then `build` reads everything, once: build a new tree to read the repositories again. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
+`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; given the projects to release with `releasing:`; then `build` reads everything. Sent again, `build` reads the repositories again into new nodes (the Refresh button of the release window). `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
 "
 Class {
 	#name : 'BslReleaseTree',
@@ -177,12 +177,25 @@ BslReleaseTree class >> instanceRecorded [
 ]
 
 { #category : 'instance creation' }
+BslReleaseTree class >> on: aDocument access: aRepositoryAccess [
+	"The tree of the project whose baseline is aDocument, released from the clone aRepositoryAccess finds holding it"
+
+	^ self on: aDocument projectUrl: (aRepositoryAccess projectUrlOfBaseline: aDocument baselineClassName) access: aRepositoryAccess
+]
+
+{ #category : 'instance creation' }
 BslReleaseTree class >> on: aDocument projectUrl: aProjectUrl access: aRepositoryAccess [
 	"The tree of the project whose baseline is aDocument, in the repository aProjectUrl (github://owner/name), read through aRepositoryAccess. Nothing is read before build"
 
 	^ self new
 		  setDocument: aDocument projectUrl: aProjectUrl access: aRepositoryAccess;
 		  yourself
+]
+
+{ #category : 'accessing' }
+BslReleaseTree >> access [
+
+	^ access
 ]
 
 { #category : 'private - building' }
@@ -228,12 +241,12 @@ BslReleaseTree >> baselineOf: aNode at: aTagName [
 
 { #category : 'building' }
 BslReleaseTree >> build [
-	"Walk the root and its dependencies breadth first, with a queue of (node -> the baseline telling its dependencies), so that a project shared by several parents is first met through the one nearest to the root. See the class comment for the architecture and the checks"
+	"Read the repositories, and check every project. Walk the root and its dependencies breadth first, with a queue of (node -> the baseline telling its dependencies), so that a project shared by several parents is first met through the one nearest to the root. Sent again, reads everything again into new nodes. See the class comment for the architecture and the checks"
 
 	| queue |
 	nodes := OrderedDictionary new.
 	root := BslReleaseNode named: (document baselineClassName allButFirst: 'BaselineOf' size).
-	root repository: (BslRepositoryDescription fromString: projectUrl).
+	root repository: (projectUrl ifNotNil: [ BslRepositoryDescription fromString: projectUrl ]).
 	nodes at: root name put: root.
 	queue := OrderedCollection with: root -> self evaluateRoot.
 	[ queue isEmpty ] whileFalse: [
@@ -306,13 +319,17 @@ BslReleaseTree >> declare: aNode in: aDocument [
 
 { #category : 'private - building' }
 BslReleaseTree >> dependencyNamesIn: aDocument [
-	"The projects aDocument depends on for the profile of this image (its currentVersion); none when that version cannot be built, the project then showing no children"
+	"The projects aDocument depends on for the profile of this image (the projects of its currentVersion); none when Metacello cannot build that version or order its packages (a requirement on an undeclared name), the project then showing no children"
 
-	| version |
-	version := [ aDocument currentVersion ]
-		           on: Error
-		           do: [ ^ #(  ) ].
-	^ (version projects ifNil: [ #(  ) ]) collect: [ :each | each name ]
+	^ [ (aDocument currentVersion projects ifNil: [ #(  ) ]) collect: [ :each | each name ] ]
+		  on: Error
+		  do: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+BslReleaseTree >> document [
+
+	^ document
 ]
 
 { #category : 'private - evaluating' }
@@ -360,8 +377,11 @@ BslReleaseTree >> evaluate: aNode releasing: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluateRoot [
-	"Check the root, which no parent declares nor pins: checks 6, 9 (it must be cloned already), 10, 13 and 15 to 21 of the class comment. Answer the document I was given, whose dependencies are what will be released, whatever the state of the root"
+	"Check the root, which no parent declares nor pins: a clone holds it (it must be cloned already), checks 6, 10, 13 and 15 to 21 of the class comment. Answer the document I was given, whose dependencies are what will be released, whatever the state of the root"
 
+	projectUrl ifNil: [
+		root beNotReady: 'no clone holds ' , document baselineClassName.
+		^ document ].
 	(root repository isNotNil and: [ root repository isGitHub ]) ifFalse: [
 		root beNotSupported: 'not on GitHub: ' , projectUrl.
 		^ document ].

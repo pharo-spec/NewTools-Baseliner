@@ -190,6 +190,15 @@ BslRecordedRepositoryAccess >> isCloned: aProjectUrl [
 ]
 
 { #category : 'accessing' }
+BslRecordedRepositoryAccess >> projectUrlOfBaseline: aBaselineClassName [
+	"The repository whose recorded head has the baseline aBaselineClassName"
+
+	| projectName |
+	projectName := aBaselineClassName allButFirst: 'BaselineOf' size.
+	^ baselines keys detect: [ :each | (self baselineNamed: projectName of: each atRef: #head) isNotNil ] ifNone: [ nil ]
+]
+
+{ #category : 'accessing' }
 BslRecordedRepositoryAccess >> pushRightsOf: aProjectUrl [
 
 	self statesAt: aProjectUrl.

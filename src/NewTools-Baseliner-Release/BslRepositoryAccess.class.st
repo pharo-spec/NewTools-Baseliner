@@ -1,5 +1,5 @@
 "
-I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, and I clone and fetch it.
+I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, I find which clone holds a baseline (`projectUrlOfBaseline:`, the repository of the root of a release), and I clone and fetch it.
 
 A repository is named by its project URL, `type://owner/name` (for example `github://pharo-spec/NewTools-Baseliner`): the repository description of a baseline without its version and path.
 
@@ -121,6 +121,13 @@ BslRepositoryAccess >> latestVersionTagOf: aProjectUrl [
 	| versionTags |
 	versionTags := (self tagsOf: aProjectUrl) select: [ :each | each isVersionTag ].
 	^ versionTags ifEmpty: [ nil ] ifNotEmpty: [ versionTags detectMax: [ :each | each semanticVersion ] ]
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> projectUrlOfBaseline: aBaselineClassName [
+	"The repository (github://owner/name) of the clone holding the package aBaselineClassName, where the root of a release is tagged; nil when no clone holds it. A clone whose origin is not on a known host answers the URL of its origin"
+
+	^ self subclassResponsibility
 ]
 
 { #category : 'accessing' }

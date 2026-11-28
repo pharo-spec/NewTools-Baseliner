@@ -33,11 +33,14 @@ BaselineOfNewToolsBaseliner >> baseline: spec [
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' ) ];
 			package: 'NewTools-Baseliner-Release-Tests'
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Release' ) ];
-			package: 'NewTools-Baseliner-UI'
-			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation' ) ];
+			package: 'NewTools-Baseliner-UI' with: [
+				spec requires:
+					#( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation'
+					   'NewTools-Baseliner-Release' ) ];
 			package: 'NewTools-Baseliner-UI-Tests' with: [
 				spec requires:
-					#( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-UI' 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Transformations' ) ].
+					#( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-UI' 'NewTools-Baseliner-Core-Tests' 'NewTools-Baseliner-Transformations'
+					   'NewTools-Baseliner-Release' ) ].
 		spec
 			group: 'Core' with: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation'
 				   'NewTools-Baseliner-Release' );

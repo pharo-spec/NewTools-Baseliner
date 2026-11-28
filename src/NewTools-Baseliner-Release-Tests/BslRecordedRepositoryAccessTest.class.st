@@ -179,6 +179,20 @@ BslRecordedRepositoryAccessTest >> testLatestVersionTagOfWithoutVersionTags [
 ]
 
 { #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testProjectUrlOfBaseline [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''').
+	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') equals: self clap
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testProjectUrlOfBaselineNotRecordedIsNil [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''').
+	self assert: (access projectUrlOfBaseline: 'BaselineOfCommander') isNil
+]
+
+{ #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testPushRights [
 
 	access repository: self clap pushRights: #denied.
