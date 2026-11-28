@@ -4,7 +4,7 @@ I am the repository access of the image: I answer from the clones Iceberg knows,
 ## Examples
 
 ```
-BslIcebergRepositoryAccess instanceDefault
+BslIcebergRepositoryAccess exampleNewToolsBaseliner
 ```
 
 ## Design Rationale
@@ -33,11 +33,25 @@ Class {
 	#package : 'NewTools-Baseliner-Release'
 }
 
-{ #category : 'instances' }
-BslIcebergRepositoryAccess class >> instanceDefault [
+{ #category : 'examples' }
+BslIcebergRepositoryAccess class >> exampleNewToolsBaseliner [
+	"What a release asks about the clone of the Baseliner in this image, answered by Iceberg. Push rights are left out: asking GitHub may open a login window"
 
-	<sampleInstance>
-	^ self new
+	<example>
+	| access url latest facts |
+	access := self new.
+	url := 'github://pharo-spec/NewTools-Baseliner'.
+	latest := access latestVersionTagOf: url.
+	facts := OrderedDictionary new.
+	facts
+		at: #branch put: (access branchOf: url);
+		at: #latestVersionTag put: latest.
+	latest ifNotNil: [ facts at: #commitsSinceLatestVersionTag put: (access commitsOf: url since: latest name) ].
+	facts
+		at: #hasUncommittedChanges put: (access hasUncommittedChanges: url);
+		at: #hasUnpushedCommits put: (access hasUnpushedCommits: url);
+		at: #isBehind put: (access isBehind: url).
+	^ facts inspect
 ]
 
 { #category : 'accessing' }
