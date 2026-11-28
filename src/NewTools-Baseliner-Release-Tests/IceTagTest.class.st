@@ -1,5 +1,5 @@
 "
-I test the versions of tags (`IceTag>>semanticVersion`, `isVersionTag`), extensions of Iceberg made for the release of the Baseliner, proposed to Iceberg (pharo-vcs/iceberg): the strict tag names read as versions, the ones refused, and their numeric order.
+I test the versions of tags (`IceTag>>semanticVersion`, `isVersionTag`), extensions of Iceberg made for the release of the Baseliner, proposed to Iceberg (pharo-vcs/iceberg#2101): the strict tag names read as versions, the ones refused, and their numeric order.
 "
 Class {
 	#name : 'IceTagTest',
