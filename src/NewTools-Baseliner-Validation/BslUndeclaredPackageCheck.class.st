@@ -45,6 +45,8 @@ BslUndeclaredPackageCheck class >> demoDeclarations [
 		spec package: ''NewTools-Baseliner-Core-Tests''.
 		spec package: ''NewTools-Baseliner-Transformations''.
 		spec package: ''NewTools-Baseliner-Transformations-Tests''.
+		spec package: ''NewTools-Baseliner-Release''.
+		spec package: ''NewTools-Baseliner-Release-Tests''.
 		spec package: ''NewTools-Baseliner-UI''.
 		spec package: ''NewTools-Baseliner-UI-Tests'''
 ]
