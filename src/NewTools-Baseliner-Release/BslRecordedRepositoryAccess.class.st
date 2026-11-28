@@ -211,7 +211,8 @@ BslRecordedRepositoryAccess >> tagsAt: aProjectUrl [
 
 { #category : 'accessing' }
 BslRecordedRepositoryAccess >> tagsOf: aProjectUrl [
+	"Tags known by their name only: they have no repository to answer their commit"
 
 	self clonedStatesAt: aProjectUrl.
-	^ (self tagsAt: aProjectUrl) keys
+	^ (self tagsAt: aProjectUrl) keys collect: [ :each | IceTag named: each inRepository: nil ]
 ]

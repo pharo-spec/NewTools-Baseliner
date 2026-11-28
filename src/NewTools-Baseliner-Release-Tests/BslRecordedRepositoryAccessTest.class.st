@@ -119,7 +119,7 @@ BslRecordedRepositoryAccessTest >> testIsBehind [
 { #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testLatestVersionTagOf [
 
-	self assert: (access latestVersionTagOf: self clap) equals: (BslVersionTag fromString: 'v1.1.0')
+	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'
 ]
 
 { #category : 'tests' }
@@ -161,7 +161,7 @@ BslRecordedRepositoryAccessTest >> testStatesByDefault [
 { #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testTagsOf [
 
-	self assert: (access tagsOf: self clap) asSet equals: #( 'v1.0.0' 'v1.1.0' 'release-3' ) asSet
+	self assert: ((access tagsOf: self clap) collect: [ :each | each name ] as: Set) equals: #( 'v1.0.0' 'v1.1.0' 'release-3' ) asSet
 ]
 
 { #category : 'tests - errors' }

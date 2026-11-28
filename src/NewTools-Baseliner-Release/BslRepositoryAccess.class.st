@@ -12,7 +12,7 @@ BslRepositoryAccess exampleRecordedFacts
 ## Design Rationale
 
 - I am abstract so that the release tree, plan and runner never depend on Iceberg: `BslIcebergRepositoryAccess` answers from the clones of the image, `BslRecordedRepositoryAccess` from facts given up front, the way MVS has `MetacelloMVSRepositorySource` and `MetacelloMVSRecordedSource`.
-- I answer raw facts (tag names, subject lines, booleans). Interpreting them (which tag is the latest version, the state of a project in a release) belongs to my clients; only `latestVersionTagOf:` is defined here, once for all, with `BslVersionTag`.
+- I answer facts (Iceberg tags, subject lines, booleans). Interpreting them (the state of a project in a release) belongs to my clients; only `latestVersionTagOf:` is defined here, once for all: the tag whose name is the highest strict version (`IceTag>>semanticVersion`).
 - Push rights are one of three symbols, `#granted`, `#denied` and `#unknown`, because a host other than GitHub cannot tell, and a release treats an unknown right differently from a denied one.
 
 ## Usage
@@ -102,9 +102,11 @@ BslRepositoryAccess >> isCloned: aProjectUrl [
 
 { #category : 'accessing' }
 BslRepositoryAccess >> latestVersionTagOf: aProjectUrl [
-	"The highest vX.Y.Z tag of the clone of aProjectUrl (a BslVersionTag), nil when it has none"
+	"The tag of the clone of aProjectUrl with the highest version (an IceTag named vX.Y.Z), nil when it has none"
 
-	^ BslVersionTag highestIn: (self tagsOf: aProjectUrl)
+	| versionTags |
+	versionTags := (self tagsOf: aProjectUrl) select: [ :each | each isVersionTag ].
+	^ versionTags ifEmpty: [ nil ] ifNotEmpty: [ versionTags detectMax: [ :each | each semanticVersion ] ]
 ]
 
 { #category : 'accessing' }
@@ -122,7 +124,7 @@ BslRepositoryAccess >> repositoryNotFound: aProjectUrl [
 
 { #category : 'accessing' }
 BslRepositoryAccess >> tagsOf: aProjectUrl [
-	"The names of all the tags of the clone of aProjectUrl"
+	"The tags (IceTag) of the clone of aProjectUrl"
 
 	^ self subclassResponsibility
 ]

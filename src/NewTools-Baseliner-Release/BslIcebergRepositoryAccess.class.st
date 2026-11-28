@@ -59,7 +59,8 @@ BslIcebergRepositoryAccess >> branchOf: aProjectUrl [
 
 	| head |
 	head := (self repositoryAt: aProjectUrl) head.
-	^ head isBranch ifTrue: [ head name ]
+	head isBranch ifFalse: [ ^ nil ].
+	^ head name
 ]
 
 { #category : 'operations' }
@@ -184,5 +185,5 @@ BslIcebergRepositoryAccess >> subjectOf: aCommitMessage [
 { #category : 'accessing' }
 BslIcebergRepositoryAccess >> tagsOf: aProjectUrl [
 
-	^ (self repositoryAt: aProjectUrl) tagNames
+	^ (self repositoryAt: aProjectUrl) tags
 ]

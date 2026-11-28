@@ -207,10 +207,19 @@ BslIcebergRepositoryAccessTest >> testIsCloned [
 ]
 
 { #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testLatestVersionTagKnowsItsCommit [
+
+	| tagged |
+	tagged := repository headCommit.
+	tagged createTag: 'v1.1.0'.
+	self assert: (access latestVersionTagOf: self clap) commit equals: tagged
+]
+
+{ #category : 'tests' }
 BslIcebergRepositoryAccessTest >> testLatestVersionTagOf [
 
 	repository headCommit createTag: 'v1.1.0'.
-	self assert: (access latestVersionTagOf: self clap) equals: (BslVersionTag fromString: 'v1.1.0')
+	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'
 ]
 
 { #category : 'tests' }
@@ -223,7 +232,7 @@ BslIcebergRepositoryAccessTest >> testPushRightsOutsideGitHubAreUnknown [
 BslIcebergRepositoryAccessTest >> testTagsOf [
 
 	repository headCommit createTag: 'release-3'.
-	self assert: (access tagsOf: self clap) asSet equals: #( 'v1.0.0' 'release-3' ) asSet
+	self assert: ((access tagsOf: self clap) collect: [ :each | each name ] as: Set) equals: #( 'v1.0.0' 'release-3' ) asSet
 ]
 
 { #category : 'tests - errors' }
