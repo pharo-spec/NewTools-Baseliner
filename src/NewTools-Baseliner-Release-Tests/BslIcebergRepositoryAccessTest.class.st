@@ -62,6 +62,21 @@ BslIcebergRepositoryAccessTest >> commit: aMessage in: aRepository [
 ]
 
 { #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> commitClapBaselineDeclaring: aString message: aMessage [
+	"Commit BaselineOfClap in Tonel under src, its baseline: method declaring aString"
+
+	self write: '{ #srcDirectory : ''src'' }' at: '.project' in: repository.
+	self write: '{ #format : #tonel }' at: 'src/.properties' in: repository.
+	self write: 'Package { #name : ''BaselineOfClap'' }' at: 'src/BaselineOfClap/package.st' in: repository.
+	self
+		write:
+		(BslBaselineDocument tonelNamed: 'BaselineOfClap' withMethods: { (BslBaselineDocument baselineMethodDeclaring: aString) })
+		at: 'src/BaselineOfClap/BaselineOfClap.class.st'
+		in: repository.
+	^ repository commitIndexWithMessage: aMessage andParents: { repository headCommit }
+]
+
+{ #category : 'helpers' }
 BslIcebergRepositoryAccessTest >> configureIdentityOf: aRepository [
 
 	aRepository repositoryHandle config
@@ -81,6 +96,14 @@ BslIcebergRepositoryAccessTest >> newRepositoryNamed: aName [
 	created add: newRepository.
 	self configureIdentityOf: newRepository.
 	^ newRepository
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> packagesOf: definitions [
+
+	^ (BslBaselineDocument onDefinitions: definitions origin: BslOrigin new) currentVersion packages
+		  collect: [ :each | each name ]
+		  as: Array
 ]
 
 { #category : 'helpers' }
@@ -115,6 +138,37 @@ BslIcebergRepositoryAccessTest >> tearDown [
 	created do: [ :each | each free ].
 	directory ensureDeleteAll.
 	super tearDown
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testBaselineAtTag [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	repository headCommit createTag: 'v1.1.0'.
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Commands''' message: 'Add the commands'.
+	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap at: 'v1.1.0')) equals: #( 'Clap-Core' )
+]
+
+{ #category : 'tests - errors' }
+BslIcebergRepositoryAccessTest >> testBaselineAtUnknownTagRaisesNotFound [
+
+	self should: [ access baselineNamed: 'Clap' of: self clap at: 'v9.0.0' ] raise: NotFound
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testBaselineCheckedOut [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	repository headCommit createTag: 'v1.1.0'.
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Commands''' message: 'Add the commands'.
+	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testBaselineMissingAtTagIsNil [
+
+	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
+	self assert: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0') isNil
 ]
 
 { #category : 'tests' }
@@ -239,4 +293,17 @@ BslIcebergRepositoryAccessTest >> testTagsOf [
 BslIcebergRepositoryAccessTest >> testTagsOfNotClonedRaisesNotFound [
 
 	self should: [ access tagsOf: 'github://pharo-contributions/Unknown' ] raise: NotFound
+]
+
+{ #category : 'helpers' }
+BslIcebergRepositoryAccessTest >> write: aString at: aPath in: aRepository [
+	"Write the file aPath, relative to the working tree of aRepository, and add it to the index"
+
+	| file |
+	file := aRepository location resolveString: aPath.
+	self assert: (file fullName beginsWith: aRepository location fullName).
+	file parent ensureCreateDirectory.
+	file ensureDelete.
+	file writeStreamDo: [ :stream | stream nextPutAll: aString ].
+	aRepository addFileToIndex: aPath
 ]

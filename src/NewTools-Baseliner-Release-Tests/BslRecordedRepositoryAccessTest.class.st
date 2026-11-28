@@ -17,6 +17,20 @@ BslRecordedRepositoryAccessTest >> clap [
 	^ 'github://pharo-contributions/Clap'
 ]
 
+{ #category : 'helpers' }
+BslRecordedRepositoryAccessTest >> clapBaselineDeclaring: aString [
+
+	^ BslBaselineDocument tonelNamed: 'BaselineOfClap' withMethods: { (BslBaselineDocument baselineMethodDeclaring: aString) }
+]
+
+{ #category : 'helpers' }
+BslRecordedRepositoryAccessTest >> packagesOf: definitions [
+
+	^ (BslBaselineDocument onDefinitions: definitions origin: BslOrigin new) currentVersion packages
+		  collect: [ :each | each name ]
+		  as: Array
+]
+
 { #category : 'running' }
 BslRecordedRepositoryAccessTest >> setUp [
 
@@ -26,6 +40,41 @@ BslRecordedRepositoryAccessTest >> setUp [
 	access repository: self clap tag: 'v1.0.0' at: 1.
 	access repository: self clap tag: 'v1.1.0' at: 2.
 	access repository: self clap tag: 'release-3' at: 3
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testBaselineAtTag [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Commands''').
+	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0')) equals: #( 'Clap-Core' )
+]
+
+{ #category : 'tests - errors' }
+BslRecordedRepositoryAccessTest >> testBaselineAtUnknownTagRaisesNotFound [
+
+	self should: [ access baselineNamed: 'Clap' of: self clap at: 'v9.0.0' ] raise: NotFound
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testBaselineCheckedOut [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Commands''').
+	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testBaselineNotRecordedIsNil [
+
+	self assert: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0') isNil
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testBaselineOfAnotherNameIsNil [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''').
+	self assert: (access baselineNamed: 'Commander' of: self clap) isNil
 ]
 
 { #category : 'tests' }

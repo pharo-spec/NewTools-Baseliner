@@ -1,0 +1,286 @@
+"
+I am one project in a `BslReleaseTree`: its name, its repository as its parents declare it (the tag they pin), its latest version tag and the commits after it, its state in a release with the reason, and the projects I depend on (`children`) and that depend on me (`parents`).
+
+## Examples
+
+```
+BslReleaseNode instanceNeedingRelease
+```
+
+## Usage
+
+Created and given my state by `BslReleaseTree>>build`; a tree shares one node per project between all its parents. `isSelectable` tells whether the user may choose to release me: only when I need a release. `stateText` is my state as the release window shows it, e.g. `needs release: 2 commits after v1.0.0`.
+"
+Class {
+	#name : 'BslReleaseNode',
+	#superclass : 'Object',
+	#instVars : [
+		'name',
+		'repository',
+		'state',
+		'reason',
+		'latestTag',
+		'commits',
+		'rightsUnknown',
+		'children',
+		'parents'
+	],
+	#category : 'NewTools-Baseliner-Release',
+	#package : 'NewTools-Baseliner-Release'
+}
+
+{ #category : 'instances' }
+BslReleaseNode class >> instanceNeedingRelease [
+	"Clap, pinned to v1.0.0 by its parent, with two commits after it"
+
+	<sampleInstance>
+	^ (self named: 'Clap')
+		  repository: (BslRepositoryDescription fromString: 'github://pharo-contributions/Clap:v1.0.0/src');
+		  latestTag: (IceTag named: 'v1.0.0' inRepository: nil);
+		  commits: #( 'Add an option' 'Fix the parser' );
+		  beNeedingRelease;
+		  yourself
+]
+
+{ #category : 'instance creation' }
+BslReleaseNode class >> named: aProjectName [
+
+	^ self new
+		  setName: aProjectName;
+		  yourself
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> addChild: aNode [
+
+	(children includes: aNode) ifTrue: [ ^ self ].
+	children add: aNode.
+	aNode parents add: self
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beBehind [
+
+	self setState: #behind reason: 'pull first'
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beNeedingRelease [
+
+	self setState: #needsRelease reason: nil
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beNotReady: aReason [
+
+	self setState: #notReady reason: aReason
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beNotSupported: aReason [
+
+	self setState: #notSupported reason: aReason
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beReadOnly [
+	"Shown with my commits, as a project needing a release that the user may not push to"
+
+	self setState: #readOnly reason: nil
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beRightsUnknown [
+	"The host could not tell whether the user may push: a release is possible, with a warning"
+
+	rightsUnknown := true
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beUpToDate [
+
+	self setState: #upToDate reason: nil
+]
+
+{ #category : 'states' }
+BslReleaseNode >> beWithErrors: aReason [
+
+	self setState: #hasErrors reason: aReason
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> children [
+
+	^ children
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> commits [
+	"The subject lines of my commits after my latest tag, newest first; nil when unknown"
+
+	^ commits
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> commits: subjectLines [
+
+	commits := subjectLines
+]
+
+{ #category : 'printing' }
+BslReleaseNode >> commitsText [
+	"What changed since my latest tag, nil when it is unknown"
+
+	latestTag ifNil: [ ^ commits ifNotNil: [ 'no version tag yet' ] ].
+	commits ifNil: [ ^ nil ].
+	commits ifEmpty: [ ^ latestTag name ].
+	^ '{1} {2} after {3}' format: {
+		  commits size.
+		  (commits size = 1
+			   ifTrue: [ 'commit' ]
+			   ifFalse: [ 'commits' ]).
+		  latestTag name }
+]
+
+{ #category : 'testing' }
+BslReleaseNode >> isNotSupported [
+
+	^ state = #notSupported
+]
+
+{ #category : 'testing' }
+BslReleaseNode >> isRightsUnknown [
+
+	^ rightsUnknown
+]
+
+{ #category : 'testing' }
+BslReleaseNode >> isRoot [
+
+	^ parents isEmpty
+]
+
+{ #category : 'testing' }
+BslReleaseNode >> isSelectable [
+	"Whether the user may choose to release me"
+
+	^ state = #needsRelease
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> latestTag [
+	"My tag with the highest version (an IceTag), nil when I have none or it is unknown"
+
+	^ latestTag
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> latestTag: anIceTag [
+
+	latestTag := anIceTag
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> name [
+
+	^ name
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> parents [
+
+	^ parents
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> pinnedTagName [
+	"The tag my parents load, nil for the root"
+
+	^ repository ifNotNil: [ repository version ]
+]
+
+{ #category : 'printing' }
+BslReleaseNode >> printOn: aStream [
+
+	aStream
+		nextPutAll: name;
+		nextPutAll: ' (';
+		nextPutAll: self stateText;
+		nextPut: $)
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> projectUrl [
+	"github://owner/name, as BslRepositoryAccess names my repository; nil when my repository is not understood"
+
+	^ repository ifNotNil: [ repository projectUrl ]
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> reason [
+	"Why I am in my state, when it is not obvious from it"
+
+	^ reason
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> repository [
+	"My repository (a BslRepositoryDescription): for a dependency as its parents declare it, naming the tag they pin; for the root without version"
+
+	^ repository
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> repository: aRepositoryDescription [
+
+	repository := aRepositoryDescription
+]
+
+{ #category : 'initialization' }
+BslReleaseNode >> setName: aProjectName [
+
+	name := aProjectName.
+	rightsUnknown := false.
+	children := OrderedCollection new.
+	parents := OrderedCollection new
+]
+
+{ #category : 'states' }
+BslReleaseNode >> setState: aSymbol reason: aReason [
+
+	state := aSymbol.
+	reason := aReason
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> state [
+	"#upToDate, #needsRelease, #notReady, #behind, #readOnly, #hasErrors or #notSupported"
+
+	^ state
+]
+
+{ #category : 'printing' }
+BslReleaseNode >> stateName [
+
+	^ {
+		  (#upToDate -> 'up to date').
+		  (#needsRelease -> 'needs release').
+		  (#notReady -> 'not ready').
+		  (#behind -> 'behind').
+		  (#readOnly -> 'read only').
+		  (#hasErrors -> 'has errors').
+		  (#notSupported -> 'not supported yet') } asDictionary at: state ifAbsent: [ 'unknown' ]
+]
+
+{ #category : 'printing' }
+BslReleaseNode >> stateText [
+	"My state as the release window shows it, e.g. 'needs release: 3 commits after v1.0.0'"
+
+	^ String streamContents: [ :stream |
+		  stream nextPutAll: self stateName.
+		  (reason ifNil: [ self commitsText ]) ifNotNil: [ :text |
+			  stream
+				  nextPutAll: ': ';
+				  nextPutAll: text ].
+		  rightsUnknown ifTrue: [ stream nextPutAll: ' (push rights unknown)' ] ]
+]

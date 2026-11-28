@@ -1,5 +1,5 @@
 "
-I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it) and I clone and fetch it.
+I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, and I clone and fetch it.
 
 A repository is named by its project URL, `type://owner/name` (for example `github://pharo-spec/NewTools-Baseliner`): the repository description of a baseline without its version and path.
 
@@ -42,6 +42,20 @@ BslRepositoryAccess class >> exampleRecordedFacts [
 		  (#hasUnpushedCommits -> (access hasUnpushedCommits: url)).
 		  (#isBehind -> (access isBehind: url)).
 		  (#pushRights -> (access pushRightsOf: url)) } asOrderedDictionary inspect
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
+	"The Monticello definitions of BaselineOf<aProjectName> at the checked-out head of the clone of aProjectUrl (what a release would release), nil when it has none there"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
+	"The Monticello definitions of BaselineOf<aProjectName> at the tag aTagName of the clone of aProjectUrl (what a project pinned to it loads), nil when it has none there"
+
+	^ self subclassResponsibility
 ]
 
 { #category : 'accessing' }

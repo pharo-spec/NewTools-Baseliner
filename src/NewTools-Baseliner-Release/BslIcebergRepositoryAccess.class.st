@@ -54,6 +54,34 @@ BslIcebergRepositoryAccess class >> exampleNewToolsBaseliner [
 	^ facts inspect
 ]
 
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> baselineNamed: aProjectName in: aRepository at: aCommit [
+	"Read from aCommit as IceMetacelloRepositoryAdapter>>baselineOf:atVersion: reads it: nothing is checked out nor loaded"
+
+	| name |
+	name := 'BaselineOf' , aProjectName.
+	(aCommit includesPackageNamed: name) ifFalse: [ ^ nil ].
+	^ (aRepository mcVersionFor:
+		   (IceSavedPackageVersion fromCommit: aCommit package: (IcePackage named: name repository: aRepository) mcPackage)) snapshot
+		  definitions
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
+
+	| repository |
+	repository := self repositoryAt: aProjectUrl.
+	^ self baselineNamed: aProjectName in: repository at: repository headCommit
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
+
+	| repository |
+	repository := self repositoryAt: aProjectUrl.
+	^ self baselineNamed: aProjectName in: repository at: (self tagNamed: aTagName in: repository of: aProjectUrl) commit
+]
+
 { #category : 'accessing' }
 BslIcebergRepositoryAccess >> branchOf: aProjectUrl [
 
@@ -76,7 +104,7 @@ BslIcebergRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
 
 	| repository tag walk |
 	repository := self repositoryAt: aProjectUrl.
-	tag := repository tags detect: [ :each | each name = aTagName ] ifNone: [ NotFound signalFor: aTagName in: aProjectUrl ].
+	tag := self tagNamed: aTagName in: repository of: aProjectUrl.
 	walk := repository newCommitWalk.
 	^ [
 		  walk
@@ -180,6 +208,12 @@ BslIcebergRepositoryAccess >> repositoryAt: aProjectUrl ifAbsent: aBlock [
 BslIcebergRepositoryAccess >> subjectOf: aCommitMessage [
 
 	^ aCommitMessage lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first ]
+]
+
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> tagNamed: aTagName in: aRepository of: aProjectUrl [
+
+	^ aRepository tags detect: [ :each | each name = aTagName ] ifNone: [ NotFound signalFor: aTagName in: aProjectUrl ]
 ]
 
 { #category : 'accessing' }

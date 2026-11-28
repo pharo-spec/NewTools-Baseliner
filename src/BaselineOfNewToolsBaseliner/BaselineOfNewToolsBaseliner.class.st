@@ -29,8 +29,10 @@ BaselineOfNewToolsBaseliner >> baseline: spec [
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' ) ];
 			package: 'NewTools-Baseliner-Validation-Tests'
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' 'NewTools-Baseliner-Core-Tests' ) ];
-			package: 'NewTools-Baseliner-Release';
-			package: 'NewTools-Baseliner-Release-Tests' with: [ spec requires: #( 'NewTools-Baseliner-Release' ) ];
+			package: 'NewTools-Baseliner-Release'
+			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Validation' ) ];
+			package: 'NewTools-Baseliner-Release-Tests'
+			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Release' ) ];
 			package: 'NewTools-Baseliner-UI'
 			with: [ spec requires: #( 'NewTools-Baseliner-Core' 'NewTools-Baseliner-Transformations' 'NewTools-Baseliner-Validation' ) ];
 			package: 'NewTools-Baseliner-UI-Tests' with: [

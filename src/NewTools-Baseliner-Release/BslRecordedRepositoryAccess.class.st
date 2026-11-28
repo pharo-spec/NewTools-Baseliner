@@ -1,5 +1,5 @@
 "
-I am a repository access that answers from facts given up front: for each project URL a linear history of commit subject lines, tags on its commits, the branch checked out, push rights and the states not committed, not pushed, behind and not cloned. I record the fetches and the clones I am asked for. See `BslRepositoryAccess`.
+I am a repository access that answers from facts given up front: for each project URL a linear history of commit subject lines, tags on its commits, the branch checked out, baselines (Tonel files) at its head and at its tags, push rights and the states not committed, not pushed, behind and not cloned. I record the fetches and the clones I am asked for. See `BslRepositoryAccess`.
 
 ## Examples
 
@@ -14,7 +14,7 @@ BslRecordedRepositoryAccess instanceClap
 
 ## Usage
 
-Built with `repository:commits:`, then `repository:tag:at:`, `repository:branch:`, `repository:pushRights:` and the `be…:` messages. Mutable, made for one test or one example. Asking about a repository not declared signals `NotFound`, as asking about one not cloned.
+Built with `repository:commits:`, then `repository:tag:at:`, `repository:baseline:`, `repository:baseline:at:`, `repository:branch:`, `repository:pushRights:` and the `be…:` messages. Mutable, made for one test or one example. Asking about a repository not declared signals `NotFound`, as asking about one not cloned.
 "
 Class {
 	#name : 'BslRecordedRepositoryAccess',
@@ -26,7 +26,8 @@ Class {
 		'states',
 		'pushRights',
 		'fetches',
-		'clones'
+		'clones',
+		'baselines'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -44,6 +45,33 @@ BslRecordedRepositoryAccess class >> instanceClap [
 		  repository: url tag: 'v1.1.0' at: 2;
 		  beBehind: url;
 		  yourself
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
+
+	self clonedStatesAt: aProjectUrl.
+	^ self baselineNamed: aProjectName of: aProjectUrl atRef: #head
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
+
+	self clonedStatesAt: aProjectUrl.
+	((self tagsAt: aProjectUrl) includesKey: aTagName) ifFalse: [ NotFound signalFor: aTagName in: aProjectUrl ].
+	^ self baselineNamed: aProjectName of: aProjectUrl atRef: aTagName
+]
+
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl atRef: aRef [
+	"The definitions of the baseline recorded at aRef, when it is BaselineOf<aProjectName>"
+
+	| definitions className |
+	definitions := BslBaselineDocument definitionsFromTonel:
+		               ((baselines at: aProjectUrl ifAbsent: [ ^ nil ]) at: aRef ifAbsent: [ ^ nil ]).
+	className := 'BaselineOf{1}' format: { aProjectName }.
+	(definitions anySatisfy: [ :each | each isClassDefinition and: [ each className = className ] ]) ifFalse: [ ^ nil ].
+	^ definitions
 ]
 
 { #category : 'recording' }
@@ -144,6 +172,7 @@ BslRecordedRepositoryAccess >> initialize [
 	branches := Dictionary new.
 	states := Dictionary new.
 	pushRights := Dictionary new.
+	baselines := Dictionary new.
 	fetches := OrderedCollection new.
 	clones := OrderedCollection new
 ]
@@ -165,6 +194,27 @@ BslRecordedRepositoryAccess >> pushRightsOf: aProjectUrl [
 
 	self statesAt: aProjectUrl.
 	^ pushRights at: aProjectUrl ifAbsent: [ #granted ]
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl baseline: aTonelString [
+	"The baseline class, as a Tonel file, at the checked-out head of aProjectUrl"
+
+	self repository: aProjectUrl baseline: aTonelString atRef: #head
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl baseline: aTonelString at: aTagName [
+	"The baseline class, as a Tonel file, at the tag aTagName of aProjectUrl"
+
+	self repository: aProjectUrl baseline: aTonelString atRef: aTagName
+]
+
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl baseline: aTonelString atRef: aRef [
+
+	self statesAt: aProjectUrl.
+	(baselines at: aProjectUrl ifAbsentPut: [ Dictionary new ]) at: aRef put: aTonelString
 ]
 
 { #category : 'recording' }
