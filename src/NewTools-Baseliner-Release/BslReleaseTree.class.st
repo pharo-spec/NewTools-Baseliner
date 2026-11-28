@@ -1,7 +1,7 @@
 "
-I am the dependency tree of a project to release: one `BslReleaseNode` per project, the root and every project its baseline depends on, transitively, each with its state in a release (up to date, needs release, not ready, behind, read only, has errors, not supported yet).
+I am the dependency tree of a project to release. From the baseline of a root project, I read every project it depends on, transitively, and I decide, for each one, whether it can be released now and, if not, why. I answer one `BslReleaseNode` per project, carrying its state and the reason.
 
-I read the repositories through a `BslRepositoryAccess`: I clone the dependencies this machine has no clone of, fetch every repository, read the tags, the commits since the latest version tag, the baselines, and ask for push rights.
+I read and change nothing in the image: I only clone the dependencies missing on this machine and fetch every repository. Tagging, re-pinning and pushing come in later steps of the release plan.
 
 ## Examples
 
@@ -9,17 +9,78 @@ I read the repositories through a `BslRepositoryAccess`: I clone the dependencie
 BslReleaseTree exampleRecorded
 ```
 
+## Architecture
+
+My collaborators, each with one job:
+
+- `BslRepositoryAccess` answers every fact about a repository: whether it is cloned, its tags, its checked-out branch, its commits since a tag, whether it is dirty, unpushed or behind, the push rights of the user, and its baseline at a tag or at the checked-out commit. `BslIcebergRepositoryAccess` reads them from Iceberg, git and GitHub; `BslRecordedRepositoryAccess` answers recorded facts, so that I can be built without network.
+- `BslBaselineDocument` is a baseline read as source. Its `currentVersion` tells the projects it depends on (for the profile of this image); its `declarations` tell how each one is written, which I need to know whether it can be pinned again.
+- `BslRepositoryDescription` reads a repository string, `github://owner/project:vX.Y.Z/src`, into its parts.
+- `BslValidator`, without package organizer, finds the errors of a baseline at level 1.
+- `BslReleaseNode` holds the result for one project.
+
+`build` walks the projects breadth first, with a queue of (node, baseline telling its dependencies):
+
+1. `evaluateRoot` checks the root and answers the document I was given.
+2. For each queued node, `addDependenciesOf:from:to:` reads the projects its baseline depends on. For each one:
+   - `declare:in:` reads how the parent declares it (the declaration checks below);
+   - a project met for the first time becomes a node, `evaluate:` checks it and answers the baseline telling its own dependencies, and the node is queued with it;
+   - a project met again keeps its node, and `check:declaredBy:as:` checks that this parent pins it like the first one.
+
+Which baseline tells the dependencies of a project:
+- the root: the document I was given, what will be released;
+- a project being released (`releasing:`): its baseline at the checked-out commit, what will be released;
+- any other project: its baseline at the tag its parents pin, what they load.
+
+## The checks
+
+They run in this order; the first that fails decides the state of the project, with the reason shown in quotes. A project that fails a check marked (stop) has no children: its baseline is not read.
+
+Declaration, in the baseline of the parent, by `literalRepositoryOf:in:` and `declare:in:`; each fails as ""not supported yet"" (stop, except 8):
+1. declared with `spec baseline: 'X' with: [ ... ]`, the form a release can edit: ""not declared with baseline:with:""
+2. its block sends `repository:`: ""declared without a repository""
+3. the repository is a literal string, so that a release can replace it: ""its repository is computed""
+4. every declaration of the project names the same repository: ""declared with several repositories""
+5. the repository reads as `type://owner/project[:version][/path]`: ""repository not understood: ...""
+6. it is on GitHub: ""not on GitHub: ...""
+7. it names a version: ""follows the default branch""
+8. every parent pins the same version, checked by `check:declaredBy:as:` when the project is met again, so after its other checks: it keeps the children already read. ""pinned to v2.0.0 by Root and v1.0.0 by Clap""
+
+Repository, by `cloneAndFetch:` and `fetch:`; each fails as ""not ready"" (stop):
+9. a clone is on this machine, cloned when missing: ""cannot clone: ...""
+10. it can be fetched: ""cannot fetch: ...""
+
+Tags, by `checkTagsOf:`; each fails as ""not supported yet"" (stop):
+11. the pinned version is a tag: ""follows master, not a tag""
+12. that tag is a strict `vX.Y.Z`: ""pinned to tag release-3, not vX.Y.Z""
+13. every tag that looks like a version (`1.1`, `v2`, `V1.0-rc1`) is a strict `vX.Y.Z`, since releases are numbered from the highest: ""tag 1.1 is not vX.Y.Z""
+
+Baseline, by `evaluate:`:
+14. the checked-out commit has `BaselineOf<Name>`: ""not supported yet: no BaselineOf<Name> at the checked-out commit"" (stop)
+
+Release state, by `evaluate:releasing:` and `isReady:`, on the baseline that would be released:
+15. no error at level 1: ""has errors"" with the first error
+16. a branch is checked out: ""not ready: no branch checked out""
+17. the image has no uncommitted change for it: ""not ready: changes not committed in the image""
+18. it has no unpushed commit: ""not ready: commits not pushed""
+19. it is not behind its remote: ""behind: pull first""
+20. it has commits after its latest `vX.Y.Z` tag, or no such tag: otherwise ""up to date""
+21. the user may push to it: denied gives ""read only""; unknown gives ""needs release"" with the warning ""(push rights unknown)""; granted gives ""needs release"".
+
+The root goes through checks 6, 9 (it must already be cloned: ""not ready: no clone of ...""), 10, 13 and 15 to 21: it has no parent to declare or pin it.
+
 ## Design Rationale
 
-- Only well-behaved projects can be released (phase 1 of the release plan): declared with `spec baseline: 'X' with: [ spec repository: 'github://owner/repo:vX.Y.Z/path' ]`, a literal repository the release can pin again, on GitHub, pinned to a strict `vX.Y.Z` tag, in a repository whose tags that look like versions are all strict, and whose baseline has no error at level 1. Any other project is not supported yet, with the reason, and its parents keep their pin.
-- The dependencies of a project being released (`releasing:`) are read at its checked-out commit, what will be released; those of the others at the tag their parents pin, what their parents load. The root is always read from the document I am given.
-- Breadth first: a project shared by several parents is met first through the one nearest to the root. Pinned to different tags by different parents, it is not supported: which of them to release against is a resolution, left to MVS in phase 2.
-- The state of a node is decided in a fixed order: not supported, has errors, not ready, behind, up to date, read only, needs release. Unknown push rights do not prevent a release: they mark the node with a warning.
-- A repository that fails to clone or fetch makes its node not ready, with the error: the repositories are not ours.
+- Only well-behaved projects can be released in phase 1 of the release plan: the checks 1 to 14 say why a project is not, and its parents then keep their pin on it.
+- Check 3 is mine because `BslSetProjectRepository`, which will re-pin the parents, replaces a computed repository by a literal, losing what it computed.
+- Check 8: choosing between two pins is a resolution, left to MVS in phase 2. Walking breadth first makes the first pin the one of the parent nearest to the root.
+- The order of checks 15 to 21 is a choice: a broken baseline is reported before the state of its repository, and a repository that cannot be tagged now before whether it needs to be.
+- Unknown push rights do not prevent a release: outside GitHub, or without credentials, the push itself will tell.
+- A failure to clone or fetch is a state, not an error: the repositories are not ours.
 
 ## Usage
 
-Created with `on:projectUrl:access:`, given the projects to release with `releasing:`, then `build` reads everything, once: build a new tree to read the repositories again. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
+Nothing uses me yet: the release window (step 3 of the release plan) will. I am created with `on:projectUrl:access:`, given the projects to release with `releasing:`, then `build` reads everything, once: build a new tree to read the repositories again. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
 "
 Class {
 	#name : 'BslReleaseTree',
@@ -126,7 +187,7 @@ BslReleaseTree class >> on: aDocument projectUrl: aProjectUrl access: aRepositor
 
 { #category : 'private - building' }
 BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
-	"Add the projects aDocument depends on as the children of aNode; queue each new one with the baseline that tells its own dependencies"
+	"Make the projects aDocument depends on the children of aNode. A project met for the first time gets the declaration checks (1-7), then evaluate: (9-21), and is queued with the baseline telling its own dependencies; a project met again keeps its node and gets check 8"
 
 	(self dependencyNamesIn: aDocument) do: [ :each |
 		| declared child |
@@ -144,7 +205,7 @@ BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
 
 { #category : 'private - building' }
 BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
-	"The declarations of aNode in aDocument when they are all baseline:with: with a block, the form a release can edit. Otherwise nil, and aNode is not supported"
+	"Declaration check 1 of the class comment: aDocument declares aNode only with spec baseline: 'X' with: [ ... ], the form a release can edit (not project:with:, nor baseline: alone). Answer those declarations, or nil when aNode is not supported"
 
 	| declarations |
 	declarations := aDocument declarations select: [ :each | each isProject and: [ each name = aNode name ] ].
@@ -167,7 +228,7 @@ BslReleaseTree >> baselineOf: aNode at: aTagName [
 
 { #category : 'building' }
 BslReleaseTree >> build [
-	"Read the root and its dependencies, breadth first, so that a project shared by several parents is first met through the one nearest to the root. Clones the dependencies missing on this machine and fetches every repository"
+	"Walk the root and its dependencies breadth first, with a queue of (node -> the baseline telling its dependencies), so that a project shared by several parents is first met through the one nearest to the root. See the class comment for the architecture and the checks"
 
 	| queue |
 	nodes := OrderedDictionary new.
@@ -183,7 +244,7 @@ BslReleaseTree >> build [
 
 { #category : 'private - building' }
 BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
-	"aNode, met already, is declared again by aParent as aDeclaredNode: a parent that cannot be pinned again, or a different pin, makes it unsupported"
+	"Check 8 of the class comment. aNode, met already, is declared again by aParent as aDeclaredNode (the declaration checks done): aNode becomes not supported when this declaration fails them, or pins another version than the first parent. Choosing between two pins is a resolution, left to MVS in phase 2"
 
 	aDeclaredNode isNotSupported ifTrue: [ ^ aNode beNotSupported: aDeclaredNode reason ].
 	aNode pinnedTagName = aDeclaredNode pinnedTagName ifTrue: [ ^ self ].
@@ -196,7 +257,7 @@ BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> checkTagsOf: aNode [
-	"Whether the tags of aNode are as a release needs them: the tag its parents pin is a vX.Y.Z tag, and every tag that looks like a version is one. Otherwise aNode is not supported"
+	"Tag checks 11 to 13 of the class comment: the version its parents pin is a tag (11) and a strict vX.Y.Z (12), and every tag that looks like a version is strict (13), since the next release is numbered from the highest. Without pin (the root), only 13. Answer whether they pass; otherwise aNode is not supported"
 
 	| tags pinned loose |
 	tags := access tagsOf: aNode projectUrl.
@@ -218,7 +279,7 @@ BslReleaseTree >> checkTagsOf: aNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> cloneAndFetch: aNode [
-	"Clone the repository of aNode when this machine has none, as Metacello would, then fetch it. Whether it went well; otherwise aNode is not ready"
+	"Repository checks 9 and 10 of the class comment: clone the repository of aNode when this machine has none, as Metacello would to load it, then fetch it, so that tags, commits and behind are those of the remote. Answer whether it went well; otherwise aNode is not ready"
 
 	(access isCloned: aNode projectUrl) ifFalse: [
 		[ access clone: aNode projectUrl ]
@@ -231,7 +292,7 @@ BslReleaseTree >> cloneAndFetch: aNode [
 
 { #category : 'private - building' }
 BslReleaseTree >> declare: aNode in: aDocument [
-	"Set the repository of aNode as aDocument declares it, or why the release does not support it: one literal GitHub repository naming a version"
+	"Declaration checks 5 to 7 of the class comment, after 1 to 4 (literalRepositoryOf:in:): the repository aDocument declares for aNode reads as type://owner/project, is on GitHub and names a version. Gives aNode that repository, or makes it not supported"
 
 	| string description |
 	string := self literalRepositoryOf: aNode in: aDocument.
@@ -245,7 +306,7 @@ BslReleaseTree >> declare: aNode in: aDocument [
 
 { #category : 'private - building' }
 BslReleaseTree >> dependencyNamesIn: aDocument [
-	"The projects aDocument declares under the profile of this image; none when its version cannot be built (its errors say why)"
+	"The projects aDocument depends on for the profile of this image (its currentVersion); none when that version cannot be built, the project then showing no children"
 
 	| version |
 	version := [ aDocument currentVersion ]
@@ -256,7 +317,7 @@ BslReleaseTree >> dependencyNamesIn: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> errorTextsOf: aDocument [
-	"The texts of the errors the Baseliner finds in aDocument at level 1, inside the baseline"
+	"For check 15 of the class comment: the errors a validator without package organizer finds in aDocument, i.e. at level 1, inside the baseline only. A baseline that cannot even be validated has that as its error"
 
 	^ [ (BslValidator on: aDocument) validate errors collect: [ :each | each text ] ]
 		  on: Error
@@ -265,7 +326,7 @@ BslReleaseTree >> errorTextsOf: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluate: aNode [
-	"Set the state of aNode, a dependency, and answer the baseline telling its dependencies: at its checked-out commit when it is released, at the tag its parents pin otherwise. Nil when it cannot be read"
+	"Check a dependency, its declaration checked already: repository (9, 10), tags (11-13), baseline at its checked-out commit (14), then its release state (15-21) on that baseline. Answer the baseline telling its dependencies: at its checked-out commit when it is released, at the tag its parents pin otherwise; nil after a failed check 1 to 14, so that its children are not read"
 
 	| checkedOut |
 	aNode isNotSupported ifTrue: [ ^ nil ].
@@ -283,7 +344,7 @@ BslReleaseTree >> evaluate: aNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluate: aNode releasing: aDocument [
-	"Set the state of aNode, which would release the baseline aDocument, from what its repository answers"
+	"Release-state checks 15 to 21 of the class comment, in this order: aDocument, the baseline that would be released, has no error at level 1 (15); the repository can be tagged now (16-19, isReady:); there are commits to release (20); the user may push them (21). Sets the state of aNode; its latest tag and commits are read first, so that every state can show them"
 
 	| errors rights |
 	self readCommitsOf: aNode.
@@ -299,7 +360,7 @@ BslReleaseTree >> evaluate: aNode releasing: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluateRoot [
-	"Set the state of the root, and answer the baseline telling its dependencies: always the document, which is what will be released or committed"
+	"Check the root, which no parent declares nor pins: checks 6, 9 (it must be cloned already), 10, 13 and 15 to 21 of the class comment. Answer the document I was given, whose dependencies are what will be released, whatever the state of the root"
 
 	(root repository isNotNil and: [ root repository isGitHub ]) ifFalse: [
 		root beNotSupported: 'not on GitHub: ' , projectUrl.
@@ -315,7 +376,7 @@ BslReleaseTree >> evaluateRoot [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> fetch: aNode [
-	"The repository is not ours: whatever a fetch fails with (no network, no access) is the state of aNode"
+	"Check 10 of the class comment. The repository is not ours: whatever the fetch fails with (no network, no access) becomes the state of aNode, not an error of the tree"
 
 	[ access fetch: aNode projectUrl ]
 		on: Error
@@ -327,7 +388,7 @@ BslReleaseTree >> fetch: aNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> isReady: aNode [
-	"Whether the checked-out branch of aNode can be tagged: committed, pushed, and up to date with its remote. Otherwise aNode is not ready, or behind"
+	"Checks 16 to 19 of the class comment: a tag would be put on the checked-out branch, so it must exist (16), hold everything of the image (17), be on the remote (18), and have all of the remote (19). Otherwise aNode is not ready, or behind"
 
 	| url |
 	url := aNode projectUrl.
@@ -348,7 +409,7 @@ BslReleaseTree >> isReady: aNode [
 
 { #category : 'private - building' }
 BslReleaseTree >> literalRepositoryOf: aNode in: aDocument [
-	"The repository string of aNode when aDocument declares it with baseline:with: and one literal repository, that a release can pin again. Otherwise nil, and aNode is not supported"
+	"Declaration checks 2 to 4 of the class comment, after 1 (baselineDeclarationsOf:in:): the declarations of aNode send repository: with one and the same literal string, that a release can replace by another pin. Answer that string, or nil when aNode is not supported"
 
 	| repositories |
 	repositories := self repositoryMessagesIn: ((self baselineDeclarationsOf: aNode in: aDocument) ifNil: [ ^ nil ]).
@@ -362,7 +423,7 @@ BslReleaseTree >> literalRepositoryOf: aNode in: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> looksLikeVersion: aTagName [
-	"Whether aTagName looks like a version, with or without its v: 1.1, v2, V1.0.0-rc1"
+	"For check 13 of the class comment: whether aTagName looks like a version, strict or not: 1.1, v2, V1.0.0-rc1. Other tags (release-3, stable) are left alone"
 
 	| digits |
 	digits := (aTagName isNotEmpty and: [ 'vV' includes: aTagName first ])
@@ -394,7 +455,7 @@ BslReleaseTree >> notSupported: aNode because: aReason [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> readCommitsOf: aNode [
-	"Give aNode its latest version tag and the commits after it, all its commits being unknown when it has no version tag"
+	"For check 20 of the class comment: give aNode its highest vX.Y.Z tag and the commits after it. Without such a tag, it has no commits listed and needs a first release"
 
 	| latest |
 	latest := access latestVersionTagOf: aNode projectUrl.

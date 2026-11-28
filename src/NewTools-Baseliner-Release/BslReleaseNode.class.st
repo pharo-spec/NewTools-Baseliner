@@ -1,5 +1,15 @@
 "
-I am one project in a `BslReleaseTree`: its name, its repository as its parents declare it (the tag they pin), its latest version tag and the commits after it, its state in a release with the reason, and the projects I depend on (`children`) and that depend on me (`parents`).
+I am one project in a `BslReleaseTree`: its name, its repository as its parents declare it (with the tag they pin), its latest `vX.Y.Z` tag and the commits after it, its state in a release with the reason, the projects I depend on (`children`) and those that depend on me (`parents`).
+
+My state is one of the following; the class comment of `BslReleaseTree` lists the checks giving each one, and the reasons.
+
+- `#upToDate`: no commit after my latest version tag; nothing to release.
+- `#needsRelease`: commits after my latest version tag (or no version tag yet), and everything is ready to tag. The only state the user may select (`isSelectable`). With `isRightsUnknown`, it is not known whether the user may push.
+- `#notReady`: my repository cannot be tagged now (no branch, changes not committed, commits not pushed, no clone, clone or fetch failed); the reason says what to do.
+- `#behind`: my remote has commits my clone has not: pull first.
+- `#readOnly`: I need a release but the user may not push to my repository.
+- `#hasErrors`: my baseline has errors at level 1; the reason is the first one.
+- `#notSupported`: I am not a well-behaved project yet, and the reason says why; my parents keep their pin on me.
 
 ## Examples
 
@@ -9,7 +19,7 @@ BslReleaseNode instanceNeedingRelease
 
 ## Usage
 
-Created and given my state by `BslReleaseTree>>build`; a tree shares one node per project between all its parents. `isSelectable` tells whether the user may choose to release me: only when I need a release. `stateText` is my state as the release window shows it, e.g. `needs release: 2 commits after v1.0.0`.
+Created and given my state by `BslReleaseTree>>build`, once: my state is not changed afterwards. A tree shares one node per project between all its parents. `stateText` is my state as the release window will show it, e.g. `needs release: 2 commits after v1.0.0 (push rights unknown)`.
 "
 Class {
 	#name : 'BslReleaseNode',
