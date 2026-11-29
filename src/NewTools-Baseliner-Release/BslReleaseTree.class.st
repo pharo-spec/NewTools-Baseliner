@@ -82,7 +82,7 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready: no cl
 
 ## Usage
 
-`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; then `build` reads everything. Sent again, `build` fetches and reads the repositories again into new nodes (the Refresh button of the release window). The user's choices go through `selectForRelease:`, `deselectForRelease:` and `tag:as:` (with `proposedTagsOf:` and `refusalOf:for:`), each node being one of the current reading: after a selection, ask `nodeNamed:` for the new ones. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
+`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; then `build` reads everything. Sent again, `build` fetches and reads the repositories again into new nodes (the Refresh button of the release window). `plan` answers the `BslReleasePlan` of the choices. The user's choices go through `selectForRelease:`, `deselectForRelease:` and `tag:as:` (with `proposedTagsOf:` and `refusalOf:for:`), each node being one of the current reading: after a selection, ask `nodeNamed:` for the new ones. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
 "
 Class {
 	#name : 'BslReleaseTree',
@@ -509,6 +509,13 @@ BslReleaseTree >> notSupported: aNode because: aReason [
 
 	aNode beNotSupported: aReason.
 	^ nil
+]
+
+{ #category : 'tags' }
+BslReleaseTree >> plan [
+	"The steps releasing the projects selected with their tags, bottom-up (BslReleasePlan)"
+
+	^ BslReleasePlan onTree: self
 ]
 
 { #category : 'tags' }

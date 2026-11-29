@@ -1,5 +1,5 @@
 "
-I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed: I only read (and fetch) the repositories. Showing the plan and running the release come in the next steps of the release plan.
+I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed: I only read (and fetch) the repositories. ""Plan..."" shows the plan of the release of the projects selected (`StBaselinerReleasePlanPresenter`). Running the release comes in the next step of the release plan.
 
 My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, latest `vX.Y.Z` tag, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its latest tag (to choose its tag: is it a major?). When it is selected to be released, its tag can be typed, or chosen among three proposals (patch, minor, major); a refused tag is not taken, and the reason is shown under it.
 
@@ -40,7 +40,8 @@ Class {
 		'commitsLabel',
 		'tagInput',
 		'proposalButtons',
-		'refusalLabel'
+		'refusalLabel',
+		'planButton'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -196,6 +197,13 @@ StBaselinerReleasePresenter >> iconOf: aNode [
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> initializePresenters [
 
+	planButton := self newToolbarButton
+		              label: 'Plan...';
+		              icon: (self iconNamed: #smallLoadProject);
+		              help: 'Show every tag, commit and push the release of the selected projects would make, in order';
+		              action: [ self showPlan ];
+		              disable;
+		              yourself.
 	toolbar := self newToolbar
 		           add: (self newToolbarButton
 			            label: 'Refresh';
@@ -203,6 +211,7 @@ StBaselinerReleasePresenter >> initializePresenters [
 			            help: 'Fetch every repository and check every project again';
 			            action: [ self refresh ];
 			            yourself);
+		           add: planButton;
 		           yourself.
 	projectTree := self newProjectTree.
 	detailsText := self newText
@@ -245,6 +254,7 @@ StBaselinerReleasePresenter >> modelChanged [
 	"Workaround for a Spec bug: in Morphic, expanding a path selects it (SpMorphicTreeTableDataSource>>expandPath:)"
 	projectTree unselectAll.
 	self showNode: nil.
+	self updatePlanButton.
 	self withWindowDo: [ :window | window title: self windowTitle ]
 ]
 
@@ -301,6 +311,12 @@ StBaselinerReleasePresenter >> pathOf: aNode [
 	aNode isRoot ifTrue: [ ^ #( 1 ) ].
 	parent := aNode parents first.
 	^ (self pathOf: parent) copyWith: (parent children indexOf: aNode)
+]
+
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> planButton [
+
+	^ planButton
 ]
 
 { #category : 'accessing' }
@@ -362,6 +378,16 @@ StBaselinerReleasePresenter >> showNode: aNode [
 	detailsText text: (self descriptionOf: aNode).
 	commitsLabel label: (aNode latestTag ifNil: [ '' ] ifNotNil: [ :tag | 'Commits after ' , tag name ]).
 	commitList items: (aNode commits ifNil: [ #(  ) ])
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> showPlan [
+	"Show the plan of the release of the selected projects with their tags"
+
+	((self instantiate: StBaselinerReleasePlanPresenter on: self model plan) asModalWindow
+		 title: 'Release plan of ' , self model root name;
+		 addButton: 'Close' do: [ :window | window close ];
+		 yourself) open
 ]
 
 { #category : 'private - showing' }
@@ -458,6 +484,12 @@ StBaselinerReleasePresenter >> treeChanged [
 	selectedName := projectTree selectedItem ifNotNil: [ :node | node name ].
 	self modelChanged.
 	selectedName ifNotNil: [ (self model nodeNamed: selectedName) ifNotNil: [ :node | projectTree selectPath: (self pathOf: node) ] ]
+]
+
+{ #category : 'private - showing' }
+StBaselinerReleasePresenter >> updatePlanButton [
+
+	planButton enabled: self model plan steps isNotEmpty
 ]
 
 { #category : 'accessing' }

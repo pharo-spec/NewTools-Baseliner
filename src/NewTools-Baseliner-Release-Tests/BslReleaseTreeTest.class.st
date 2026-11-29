@@ -3,34 +3,10 @@ I test `BslReleaseTree` on a recorded access: the states of the root and of its 
 "
 Class {
 	#name : 'BslReleaseTreeTest',
-	#superclass : 'TestCase',
-	#instVars : [
-		'access'
-	],
+	#superclass : 'BslReleaseTestCase',
 	#category : 'NewTools-Baseliner-Release-Tests',
 	#package : 'NewTools-Baseliner-Release-Tests'
 }
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> baselineOf: aProjectName declaring: aString [
-
-	^ BslBaselineDocument
-		  tonelNamed: 'BaselineOf' , aProjectName
-		  withMethods: { (BslBaselineDocument baselineMethodDeclaring: ('spec package: ''{1}-Core''. {2}' format: {
-			    aProjectName.
-			    aString })) }
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> clapNeedingRelease [
-	"Clap: two commits after v1.0.0, depending on nothing"
-
-	self
-		project: 'Clap'
-		commits: #( 'First' 'Fix the parser' 'Add an option' )
-		tags: { ('v1.0.0' -> 1) }
-		declaring: ''
-]
 
 { #category : 'helpers' }
 BslReleaseTreeTest >> clapTree [
@@ -38,30 +14,6 @@ BslReleaseTreeTest >> clapTree [
 
 	self clapNeedingRelease.
 	^ self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> pin: aProjectName at: aTagName [
-	"The declaration of a well-behaved dependency on aProjectName, pinned to aTagName"
-
-	^ 'spec baseline: ''{1}'' with: [ spec repository: ''{2}:{3}/src'' ].' format: {
-		  aProjectName.
-		  (self urlOf: aProjectName).
-		  aTagName }
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> project: aProjectName commits: subjectLines tags: tagIndexes declaring: aString [
-	"Record aProjectName: its history, its tags (tag name -> index of its commit) and its baseline, the same at its head and at every tag"
-
-	| url baseline |
-	url := self urlOf: aProjectName.
-	baseline := self baselineOf: aProjectName declaring: aString.
-	access repository: url commits: subjectLines.
-	tagIndexes do: [ :each |
-		access repository: url tag: each key at: each value.
-		access repository: url baseline: baseline at: each key ].
-	access repository: url baseline: baseline
 ]
 
 { #category : 'helpers' }
@@ -73,25 +25,6 @@ BslReleaseTreeTest >> reasonOfClapDeclaredAs: aString [
 	self assert: clap state equals: #notSupported.
 	self deny: clap isSelectable.
 	^ clap reason
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> rootDeclaring: aString [
-	"The root document, the baseline of Root, recorded as released as v1.0.0 with nothing after"
-
-	self
-		project: 'Root'
-		commits: #( 'First' )
-		tags: { ('v1.0.0' -> 1) }
-		declaring: aString.
-	^ BslBaselineDocument onTonelString: (self baselineOf: 'Root' declaring: aString)
-]
-
-{ #category : 'running' }
-BslReleaseTreeTest >> setUp [
-
-	super setUp.
-	access := BslRecordedRepositoryAccess new
 ]
 
 { #category : 'tests - selection' }
@@ -639,24 +572,4 @@ BslReleaseTreeTest >> testVersionTagNotStrict [
 	self clapNeedingRelease.
 	access repository: (self urlOf: 'Clap') tag: '1.1' at: 2.
 	self assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'v1.0.0')) equals: 'tag 1.1 is not vX.Y.Z'
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> treeDeclaring: aString [
-
-	^ self treeOn: (self rootDeclaring: aString)
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> treeOn: aDocument [
-
-	^ (BslReleaseTree on: aDocument projectUrl: (self urlOf: 'Root') access: access)
-		  build;
-		  yourself
-]
-
-{ #category : 'helpers' }
-BslReleaseTreeTest >> urlOf: aProjectName [
-
-	^ 'github://pharo-contributions/' , aProjectName
 ]

@@ -162,6 +162,41 @@ StBaselinerReleasePresenterTest >> testTheColumnsShowTheTexts [
 		equals: (presenter textColumns collect: [ :each | each key key ] as: Array)
 ]
 
+{ #category : 'tests - plan' }
+StBaselinerReleasePresenterTest >> testThePlanButtonIsDisabledOnceNothingIsSelected [
+
+	presenter selectForRelease: self clap.
+	presenter deselectForRelease: self clap.
+	self deny: presenter planButton isEnabled
+]
+
+{ #category : 'tests - plan' }
+StBaselinerReleasePresenterTest >> testThePlanButtonIsDisabledWithoutSelection [
+
+	self deny: presenter planButton isEnabled
+]
+
+{ #category : 'tests - plan' }
+StBaselinerReleasePresenterTest >> testThePlanButtonIsEnabledOnceAProjectIsSelected [
+
+	presenter selectForRelease: self clap.
+	self assert: presenter planButton isEnabled
+]
+
+{ #category : 'tests - plan' }
+StBaselinerReleasePresenterTest >> testThePlanShowsTheStepsOfTheSelection [
+
+	| shown |
+	presenter selectForRelease: self clap.
+	shown := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			shown := dialog presenter planText text.
+			dialog close ]
+		during: [ presenter showPlan ].
+	self assert: shown equals: tree plan text
+]
+
 { #category : 'tests - selection' }
 StBaselinerReleasePresenterTest >> testTheProposalsNameTheirTags [
 
