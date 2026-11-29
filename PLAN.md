@@ -297,7 +297,9 @@ dependency is pinned to a tag (never a branch), so a release is about a commit c
     1. on GitHub, declared as `spec baseline: 'X' with: [ spec repository: 'github://owner/repo:TAG/subdir' ]`, with
        a literal repository, the same in every declaration and every parent;
     2. pinned to a `vX.Y.Z` tag (not a branch, not a range);
-    3. every version tag of its repository is `vX.Y.Z` (strict);
+    3. its repository has `vX.Y.Z` tags, and no tag that looks like a version without being a strict `vX.Y.Z`
+       reads above the latest one (read leniently: `v0.10` as 0.10.0, `v2.0.0-alpha` as 2.0.0). Old loose tags below
+       the latest, such as `v0.10` next to `v3.1.0` in Bloc, are ignored;
     4. its baseline reads without Baseliner errors (level 1).
     Any other project is **not supported yet: <reason>**, not selectable; its parents keep their pin.
 11. **Children of a node**: a project being released contributes its baseline at the checked-out commit (what will

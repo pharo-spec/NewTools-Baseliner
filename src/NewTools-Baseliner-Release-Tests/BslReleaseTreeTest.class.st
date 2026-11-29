@@ -431,6 +431,16 @@ BslReleaseTreeTest >> testPinnedToDifferentTags [
 		'BaselineOfRoot pins it to v2.0.0 and BaselineOfClap to v1.0.0: a release would not know which version to start from. Pin the same tag in both baselines.'
 ]
 
+{ #category : 'tests' }
+BslReleaseTreeTest >> testPreReleaseAboveTheLatestIsNotIgnored [
+
+	| clap |
+	self clapNeedingRelease.
+	access repository: (self urlOf: 'Clap') tag: 'v1.1.0-rc1' at: 2.
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
+	self assert: clap state equals: #notSupported
+]
+
 { #category : 'tests - tags' }
 BslReleaseTreeTest >> testProposedTags [
 
@@ -547,6 +557,25 @@ BslReleaseTreeTest >> testRootWithAnUndeclaredRequirementHasNoChildren [
 	self assert: tree root state equals: #hasErrors
 ]
 
+{ #category : 'tests - not supported' }
+BslReleaseTreeTest >> testRootWithoutStrictVersionTag [
+
+	| root |
+	self
+		project: 'Root'
+		commits: #( 'First' 'Second' )
+		tags: { ('3.5.0' -> 1) }
+		declaring: ''.
+	root := BslBaselineDocument onTonelString: (self baselineOf: 'Root' declaring: '').
+	tree := BslReleaseTree on: root projectUrl: (self urlOf: 'Root') access: access.
+	tree build.
+	self assert: tree root state equals: #notSupported.
+	self
+		assert: tree root reason
+		equals:
+		'its repository has the tag 3.5.0, which looks like a version, but no vX.Y.Z tag: a release numbers the new tag from the latest vX.Y.Z tag, and would ignore 3.5.0. Rename its version tags as vX.Y.Z tags.'
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testRootWithoutVersionTag [
 
@@ -625,5 +654,18 @@ BslReleaseTreeTest >> testVersionTagNotStrict [
 	self
 		assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'v1.0.0'))
 		equals:
-		'its repository has the tag 1.1, which looks like a version but is not of the form vX.Y.Z: a release numbers the new tag from the highest vX.Y.Z tag, and would ignore 1.1. Only repositories whose version tags are all vX.Y.Z can be released for now.'
+		'its repository has the tag 1.1, which reads as a version above its latest vX.Y.Z tag, v1.0.0, but is not of the form vX.Y.Z: a release numbers the new tag from v1.0.0, and would ignore 1.1. Rename 1.1 as a vX.Y.Z tag, or delete it.'
+]
+
+{ #category : 'tests' }
+BslReleaseTreeTest >> testVersionTagsNotStrictBelowTheLatestAreIgnored [
+
+	| clap |
+	self clapNeedingRelease.
+	access repository: (self urlOf: 'Clap') tag: 'v0.10' at: 1.
+	access repository: (self urlOf: 'Clap') tag: 'v1.0.0-alpha' at: 1.
+	access repository: (self urlOf: 'Clap') tag: 'beta01' at: 1.
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
+	self assert: clap state equals: #needsRelease.
+	self assert: clap latestTag name equals: 'v1.0.0'
 ]

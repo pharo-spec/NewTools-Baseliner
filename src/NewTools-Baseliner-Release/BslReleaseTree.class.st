@@ -55,7 +55,7 @@ Repository, by `cloneAndFetch:` and `fetch:`; each fails as ""not ready"" (stop)
 Tags, by `checkTagsOf:`; each fails as ""not supported yet"" (stop):
 11. the pinned version is a tag, not a branch;
 12. that tag is a strict `vX.Y.Z`;
-13. every tag that looks like a version (`1.1`, `v2`, `V1.0-rc1`) is a strict `vX.Y.Z`, since releases are numbered from the highest.
+13. no tag that looks like a version without being a strict `vX.Y.Z` (`1.1`, `v2`, `V1.0-rc1`) reads above the latest `vX.Y.Z` tag, nor exists without one, since releases are numbered from the latest: `versionReadIn:` reads such a tag leniently (`v0.10` as 0.10.0). Old tags below the latest, such as `v0.10` next to `v3.1.0`, are ignored.
 
 Baseline, by `evaluate:`:
 14. the branch checked out has `BaselineOf<Name>`: otherwise ""not supported yet"" (stop).
@@ -301,37 +301,60 @@ BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
 ]
 
 { #category : 'private - evaluating' }
-BslReleaseTree >> checkTagsOf: aNode [
-	"Tag checks 11 to 13 of the class comment: the version its parents pin is a tag (11) and a strict vX.Y.Z (12), and every tag that looks like a version is strict (13), since the next release is numbered from the highest. Without pin (the root), only 13. Answer whether they pass; otherwise aNode is not supported"
+BslReleaseTree >> checkLooseTagsOf: aNode in: someTags [
+	"Tag check 13 of the class comment: none of someTags, the tags of the repository of aNode, looks like a version without being a strict vX.Y.Z and reads above the latest vX.Y.Z tag, or exists without one, since the next release is numbered from the latest. Older loose tags (v0.10 next to v3.1.0) are ignored. Answer whether it passes; otherwise aNode is not supported"
 
-	| tags pinned loose |
-	tags := access tagsOf: aNode projectUrl.
+	| latest loose |
+	latest := access latestVersionTagOf: aNode projectUrl.
+	loose := someTags
+		         detect: [ :each |
+			         (self looksLikeVersion: each name) and: [
+				         each isVersionTag not and: [ latest isNil or: [ latest semanticVersion < (self versionReadIn: each name) ] ] ] ]
+		         ifNone: [ ^ true ].
+	aNode beNotSupported: (latest
+		 ifNil: [
+			 'its repository has the tag {1}, which looks like a version, but no vX.Y.Z tag: a release numbers the new tag from the latest vX.Y.Z tag, and would ignore {1}. Rename its version tags as vX.Y.Z tags.'
+				 format: { loose name } ]
+		 ifNotNil: [
+			 'its repository has the tag {1}, which reads as a version above its latest vX.Y.Z tag, {2}, but is not of the form vX.Y.Z: a release numbers the new tag from {2}, and would ignore {1}. Rename {1} as a vX.Y.Z tag, or delete it.'
+				 format: {
+					 loose name.
+					 latest name } ]).
+	^ false
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> checkPinOf: aNode in: someTags [
+	"Tag checks 11 and 12 of the class comment: the version the parents of aNode pin is one of someTags, the tags of its repository (11), and a strict vX.Y.Z (12). Answer whether they pass; otherwise aNode is not supported"
+
+	| pinned parent tag |
 	pinned := aNode pinnedTagName.
-	pinned ifNotNil: [
-		| tag parent |
-		parent := self baselineNameOf: aNode parents first.
-		tag := tags detect: [ :each | each name = pinned ] ifNone: [
-			       aNode beNotSupported:
-				       ('{1} pins it to {2}, which is not a tag of {3} (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing vX.Y.Z tag.'
-					        format: {
-						        parent.
-						        pinned.
-						        aNode projectUrl }).
-			       ^ false ].
-		tag isVersionTag ifFalse: [
-			aNode beNotSupported:
-				('{1} pins it to the tag {2}, which is not of the form vX.Y.Z: a release numbers its new tag from the pinned one. Tag that commit vX.Y.Z, and pin that tag in {1}.'
-					 format: {
-						 parent.
-						 pinned }).
-			^ false ] ].
-	loose := tags detect: [ :each | (self looksLikeVersion: each name) and: [ each isVersionTag not ] ] ifNone: [ nil ].
-	loose ifNotNil: [
-		aNode beNotSupported:
-			('its repository has the tag {1}, which looks like a version but is not of the form vX.Y.Z: a release numbers the new tag from the highest vX.Y.Z tag, and would ignore {1}. Only repositories whose version tags are all vX.Y.Z can be released for now.'
-				 format: { loose name }).
-		^ false ].
-	^ true
+	pinned ifNil: [ ^ true ].
+	parent := self baselineNameOf: aNode parents first.
+	tag := someTags detect: [ :each | each name = pinned ] ifNone: [
+		       aNode beNotSupported:
+			       ('{1} pins it to {2}, which is not a tag of {3} (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing vX.Y.Z tag.'
+				        format: {
+					        parent.
+					        pinned.
+					        aNode projectUrl }).
+		       ^ false ].
+	tag isVersionTag ifTrue: [ ^ true ].
+	aNode beNotSupported:
+		('{1} pins it to the tag {2}, which is not of the form vX.Y.Z: a release numbers its new tag from the pinned one. Tag that commit vX.Y.Z, and pin that tag in {1}.'
+			 format: {
+				 parent.
+				 pinned }).
+	^ false
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> checkTagsOf: aNode [
+	"Tag checks 11 to 13 of the class comment, the pin first (checkPinOf:in:), then the tags looking like versions (checkLooseTagsOf:in:). Without pin (the root), only 13. Answer whether they pass; otherwise aNode is not supported"
+
+	| tags |
+	tags := access tagsOf: aNode projectUrl.
+	^ (self checkPinOf: aNode in: tags) and: [ self checkLooseTagsOf: aNode in: tags ]
 ]
 
 { #category : 'private - evaluating' }
@@ -696,4 +719,33 @@ BslReleaseTree >> tagOf: aNode [
 	"The tag chosen to release aNode with, nil when it is not selected"
 
 	^ choices at: aNode name ifAbsent: [ nil ]
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> versionFrom: someNumbers [
+	"The version whose leading numbers are someNumbers, the missing ones taken as 0"
+
+	| numbers |
+	numbers := someNumbers asArray , #( 0 0 0 ) first: 3.
+	^ IceSemanticVersion major: numbers first minor: numbers second patch: numbers third
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> versionReadIn: aTagName [
+	"For check 13 of the class comment: the version a tag that looks like one stands for, read leniently: its leading numbers, up to three, the missing ones taken as 0, and what follows them ignored. v0.10 reads as 0.10.0, v2 as 2.0.0, V1.0.0-rc1 as 1.0.0"
+
+	| digits numbers |
+	digits := ('vV' includes: aTagName first)
+		          ifTrue: [ aTagName allButFirst ]
+		          ifFalse: [ aTagName ].
+	numbers := OrderedCollection new.
+	(digits splitOn: $.) do: [ :each |
+		| stop leading |
+		stop := each findFirst: [ :character | (character between: $0 and: $9) not ].
+		leading := stop = 0
+			           ifTrue: [ each ]
+			           ifFalse: [ each first: stop - 1 ].
+		leading ifNotEmpty: [ numbers add: leading asNumber ].
+		(numbers size = 3 or: [ stop > 0 ]) ifTrue: [ ^ self versionFrom: numbers ] ].
+	^ self versionFrom: numbers
 ]
