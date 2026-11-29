@@ -33,6 +33,14 @@ BslReleaseTreeTest >> clapNeedingRelease [
 ]
 
 { #category : 'helpers' }
+BslReleaseTreeTest >> clapTree [
+	"A tree whose Clap needs a release after v1.0.0"
+
+	self clapNeedingRelease.
+	^ self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')
+]
+
+{ #category : 'helpers' }
 BslReleaseTreeTest >> pin: aProjectName at: aTagName [
 	"The declaration of a well-behaved dependency on aProjectName, pinned to aTagName"
 
@@ -86,6 +94,18 @@ BslReleaseTreeTest >> setUp [
 	access := BslRecordedRepositoryAccess new
 ]
 
+{ #category : 'tests - selection' }
+BslReleaseTreeTest >> testAProjectNoLongerSelectableIsDeselected [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	access beDirty: (self urlOf: 'Clap').
+	tree build.
+	self deny: (tree isSelected: (tree nodeNamed: 'Clap'))
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testBuildAgainReadsTheRepositoriesAgain [
 
@@ -117,7 +137,7 @@ BslReleaseTreeTest >> testChildrenOfAProjectNotReleasedAtItsPinnedTag [
 	self assert: (tree nodeNamed: 'Commander') isNil
 ]
 
-{ #category : 'tests' }
+{ #category : 'tests - selection' }
 BslReleaseTreeTest >> testChildrenOfAProjectReleasedAtItsCheckedOutCommit [
 
 	| tree |
@@ -132,11 +152,39 @@ BslReleaseTreeTest >> testChildrenOfAProjectReleasedAtItsCheckedOutCommit [
 		tags: { ('v1.0.0' -> 1) }
 		declaring: ''.
 	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Clap' declaring: (self pin: 'Commander' at: 'v2.0.0')).
-	tree := (BslReleaseTree on: (self rootDeclaring: (self pin: 'Clap' at: 'v1.0.0')) projectUrl: (self urlOf: 'Root') access: access)
-		        releasing: #( 'Clap' );
-		        build;
-		        yourself.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	self assert: (tree nodeNamed: 'Clap') children isEmpty.
+	tree selectForRelease: (tree nodeNamed: 'Clap').
 	self assert: (tree nodeNamed: 'Clap') children asArray equals: { (tree nodeNamed: 'Commander') }
+]
+
+{ #category : 'tests - selection errors' }
+BslReleaseTreeTest >> testChoosingARefusedTagRaisesError [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	self should: [ tree tag: (tree nodeNamed: 'Clap') as: 'v1.0.0' ] raise: Error
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testChoosingATag [
+
+	| tree |
+	tree := self clapTree.
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	tree tag: (tree nodeNamed: 'Clap') as: 'v1.1.0'.
+	self assert: (tree tagOf: (tree nodeNamed: 'Clap')) equals: 'v1.1.0'
+]
+
+{ #category : 'tests - selection errors' }
+BslReleaseTreeTest >> testChoosingATagOfAProjectNotSelectedRaisesError [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	self should: [ tree tag: (tree nodeNamed: 'Clap') as: 'v1.1.0' ] raise: Error
 ]
 
 { #category : 'tests - not supported' }
@@ -309,6 +357,18 @@ BslReleaseTreeTest >> testDependencyWithoutBaselineAtItsHead [
 	self assert: clap reason equals: 'no BaselineOfClap at the checked-out commit'
 ]
 
+{ #category : 'tests - selection' }
+BslReleaseTreeTest >> testDeselecting [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	tree deselectForRelease: (tree nodeNamed: 'Clap').
+	self deny: (tree isSelected: (tree nodeNamed: 'Clap')).
+	self assert: (tree tagOf: (tree nodeNamed: 'Clap')) isNil
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testDetailText [
 
@@ -345,6 +405,14 @@ BslReleaseTreeTest >> testMissingCloneIsCloned [
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: access clones asArray equals: { (self urlOf: 'Clap') }.
 	self assert: clap state equals: #needsRelease
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testNoRefusalOfANewTag [
+
+	| tree |
+	tree := self clapTree.
+	self assert: (tree refusalOf: 'v1.3.0' for: (tree nodeNamed: 'Clap')) isNil
 ]
 
 { #category : 'tests - not supported' }
@@ -393,6 +461,51 @@ BslReleaseTreeTest >> testPinnedToDifferentTags [
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0') , (self pin: 'Commander' at: 'v2.0.0').
 	self assert: (tree nodeNamed: 'Commander') state equals: #notSupported.
 	self assert: (tree nodeNamed: 'Commander') reason equals: 'pinned to v2.0.0 by Root and v1.0.0 by Clap'
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testProposedTags [
+
+	| tree |
+	tree := self clapTree.
+	self assert: (tree proposedTagsOf: (tree nodeNamed: 'Clap')) asArray equals: #( 'v1.0.1' 'v1.1.0' 'v2.0.0' )
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testProposedTagsWithoutVersionTag [
+
+	| tree |
+	self
+		project: 'Root'
+		commits: #( 'First' )
+		tags: #(  )
+		declaring: ''.
+	tree := self treeOn: (BslBaselineDocument onTonelString: (self baselineOf: 'Root' declaring: '')).
+	self assert: (tree proposedTagsOf: tree root) asArray equals: #( 'v1.0.0' 'v0.1.0' 'v0.0.1' )
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testRefusalOfAMalformedTag [
+
+	| tree |
+	tree := self clapTree.
+	self assert: (tree refusalOf: '1.2' for: (tree nodeNamed: 'Clap')) equals: '1.2 is not vX.Y.Z'
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testRefusalOfATagNotAfterTheLatest [
+
+	| tree |
+	tree := self clapTree.
+	self assert: (tree refusalOf: 'v0.9.0' for: (tree nodeNamed: 'Clap')) equals: 'v0.9.0 is not after v1.0.0'
+]
+
+{ #category : 'tests - tags' }
+BslReleaseTreeTest >> testRefusalOfAnExistingTag [
+
+	| tree |
+	tree := self clapTree.
+	self assert: (tree refusalOf: 'v1.0.0' for: (tree nodeNamed: 'Clap')) equals: 'v1.0.0 already exists'
 ]
 
 { #category : 'tests' }
@@ -458,6 +571,36 @@ BslReleaseTreeTest >> testRootWithoutVersionTag [
 	self assert: tree root stateText equals: 'needs release: no version tag yet'
 ]
 
+{ #category : 'tests - selection errors' }
+BslReleaseTreeTest >> testSelectingAProjectNotSelectableRaisesError [
+
+	| tree |
+	tree := self treeDeclaring: ''.
+	self should: [ tree selectForRelease: tree root ] raise: Error
+]
+
+{ #category : 'tests - selection' }
+BslReleaseTreeTest >> testSelectingDoesNotFetch [
+
+	| tree fetches |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	fetches := access fetches size.
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	self assert: access fetches size equals: fetches
+]
+
+{ #category : 'tests - selection' }
+BslReleaseTreeTest >> testSelectingProposesThePatchTag [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	self assert: (tree isSelected: (tree nodeNamed: 'Clap')).
+	self assert: (tree tagOf: (tree nodeNamed: 'Clap')) equals: 'v1.0.1'
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testSharedDependencyIsOneNode [
 
@@ -476,6 +619,18 @@ BslReleaseTreeTest >> testSharedDependencyIsOneNode [
 	commander := tree nodeNamed: 'Commander'.
 	self assert: (commander parents collect: [ :each | each name ]) asSet equals: #( 'Root' 'Clap' ) asSet.
 	self assert: commander state equals: #upToDate
+]
+
+{ #category : 'tests - selection' }
+BslReleaseTreeTest >> testTheSelectionStaysWhenBuildingAgain [
+
+	| tree |
+	self clapNeedingRelease.
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
+	tree selectForRelease: (tree nodeNamed: 'Clap').
+	tree tag: (tree nodeNamed: 'Clap') as: 'v1.1.0'.
+	tree build.
+	self assert: (tree tagOf: (tree nodeNamed: 'Clap')) equals: 'v1.1.0'
 ]
 
 { #category : 'tests - not supported' }

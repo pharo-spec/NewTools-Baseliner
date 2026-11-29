@@ -19,7 +19,7 @@ BslReleaseNode instanceNeedingRelease
 
 ## Usage
 
-Created and given my state by `BslReleaseTree>>build`, once: my state is not changed afterwards. A tree shares one node per project between all its parents. `stateText` is my state as the release window will show it, e.g. `needs release: 2 commits after v1.0.0 (push rights unknown)`.
+Created and given my state by `BslReleaseTree>>build`, once: my state is not changed afterwards, and a tree read again (after a refresh or a change of selection) has new nodes. A tree shares one node per project between all its parents. `stateText` is my state as the release window will show it, e.g. `needs release: 2 commits after v1.0.0 (push rights unknown)`.
 "
 Class {
 	#name : 'BslReleaseNode',

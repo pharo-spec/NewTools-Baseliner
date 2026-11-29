@@ -1,5 +1,5 @@
 "
-I am the dependency tree of a project to release. From the baseline of a root project, I read every project it depends on, transitively, and I decide, for each one, whether it can be released now and, if not, why. I answer one `BslReleaseNode` per project, carrying its state and the reason.
+I am the dependency tree of a project to release. From the baseline of a root project, I read every project it depends on, transitively, and I decide, for each one, whether it can be released now and, if not, why. I answer one `BslReleaseNode` per project, carrying its state and the reason. I also hold the choices of the user: which projects to release, and with which tag.
 
 I read and change nothing in the image: I only clone the dependencies missing on this machine and fetch every repository. Tagging, re-pinning and pushing come in later steps of the release plan.
 
@@ -29,7 +29,7 @@ My collaborators, each with one job:
 
 Which baseline tells the dependencies of a project:
 - the root: the document I was given, what will be released;
-- a project being released (`releasing:`): its baseline at the checked-out commit, what will be released;
+- a project selected to be released (`selectForRelease:`): its baseline at the checked-out commit, what will be released;
 - any other project: its baseline at the tag its parents pin, what they load.
 
 ## The checks
@@ -77,10 +77,12 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready: no cl
 - The order of checks 15 to 21 is a choice: a broken baseline is reported before the state of its repository, and a repository that cannot be tagged now before whether it needs to be.
 - Unknown push rights do not prevent a release: outside GitHub, or without credentials, the push itself will tell.
 - A failure to clone or fetch is a state, not an error: the repositories are not ours.
+- Selecting a project changes its children (item 11 of the release plan), so the tree is read again, from the repositories as last fetched: selecting does not go to the network, except for push rights. The choices are kept by project name across readings; a project no longer needing a release loses its choice, and the tree is read again until the choices are stable.
+- A tag is refused when it is not a strict `vX.Y.Z` (the only tags a release reads), already exists, or is not after the latest version tag, since Metacello takes the highest (`refusalOf:for:`). The proposals are the next patch (the default), minor and major versions; `v1.0.0`, `v0.1.0` and `v0.0.1` for a first release.
 
 ## Usage
 
-`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; given the projects to release with `releasing:`; then `build` reads everything. Sent again, `build` reads the repositories again into new nodes (the Refresh button of the release window). `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
+`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; then `build` reads everything. Sent again, `build` fetches and reads the repositories again into new nodes (the Refresh button of the release window). The user's choices go through `selectForRelease:`, `deselectForRelease:` and `tag:as:` (with `proposedTagsOf:` and `refusalOf:for:`), each node being one of the current reading: after a selection, ask `nodeNamed:` for the new ones. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
 "
 Class {
 	#name : 'BslReleaseTree',
@@ -89,9 +91,10 @@ Class {
 		'document',
 		'projectUrl',
 		'access',
-		'releasing',
 		'root',
-		'nodes'
+		'nodes',
+		'choices',
+		'fetching'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -241,7 +244,15 @@ BslReleaseTree >> baselineOf: aNode at: aTagName [
 
 { #category : 'building' }
 BslReleaseTree >> build [
-	"Read the repositories, and check every project. Walk the root and its dependencies breadth first, with a queue of (node -> the baseline telling its dependencies), so that a project shared by several parents is first met through the one nearest to the root. Sent again, reads everything again into new nodes. See the class comment for the architecture and the checks"
+	"Fetch every repository, check every project, and keep the choices of the projects still selectable. See buildTree, and the class comment for the architecture and the checks"
+
+	fetching := true.
+	self buildTree
+]
+
+{ #category : 'private - building' }
+BslReleaseTree >> buildTree [
+	"Walk the root and its dependencies breadth first, with a queue of (node -> the baseline telling its dependencies), so that a project shared by several parents is first met through the one nearest to the root. Then drop the choices of the projects no longer selectable: their children change, so walk again until the choices are stable"
 
 	| queue |
 	nodes := OrderedDictionary new.
@@ -252,7 +263,8 @@ BslReleaseTree >> build [
 	[ queue isEmpty ] whileFalse: [
 		| next |
 		next := queue removeFirst.
-		next value ifNotNil: [ :baseline | self addDependenciesOf: next key from: baseline to: queue ] ]
+		next value ifNotNil: [ :baseline | self addDependenciesOf: next key from: baseline to: queue ] ].
+	self dropChoicesNoLongerSelectable ifTrue: [ self buildTree ]
 ]
 
 { #category : 'private - building' }
@@ -326,10 +338,29 @@ BslReleaseTree >> dependencyNamesIn: aDocument [
 		  do: [ #(  ) ]
 ]
 
+{ #category : 'selecting' }
+BslReleaseTree >> deselectForRelease: aNode [
+	"Do not release aNode: its dependencies are again those of the tag its parents pin, the tree is read again without fetching"
+
+	choices removeKey: aNode name ifAbsent: [ ^ self ].
+	self readAgain
+]
+
 { #category : 'accessing' }
 BslReleaseTree >> document [
 
 	^ document
+]
+
+{ #category : 'private - building' }
+BslReleaseTree >> dropChoicesNoLongerSelectable [
+	"Drop the choices of the projects missing from the tree or no longer needing a release. Answer whether some were dropped"
+
+	| dropped |
+	dropped := choices keys reject: [ :each |
+		           (nodes at: each ifAbsent: [ nil ]) ifNil: [ false ] ifNotNil: [ :node | node isSelectable ] ].
+	dropped do: [ :each | choices removeKey: each ].
+	^ dropped isNotEmpty
 ]
 
 { #category : 'private - evaluating' }
@@ -343,7 +374,7 @@ BslReleaseTree >> errorTextsOf: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluate: aNode [
-	"Check a dependency, its declaration checked already: repository (9, 10), tags (11-13), baseline at its checked-out commit (14), then its release state (15-21) on that baseline. Answer the baseline telling its dependencies: at its checked-out commit when it is released, at the tag its parents pin otherwise; nil after a failed check 1 to 14, so that its children are not read"
+	"Check a dependency, its declaration checked already: repository (9, 10), tags (11-13), baseline at its checked-out commit (14), then its release state (15-21) on that baseline. Answer the baseline telling its dependencies: at its checked-out commit when it is selected to be released, at the tag its parents pin otherwise; nil after a failed check 1 to 14, so that its children are not read"
 
 	| checkedOut |
 	aNode isNotSupported ifTrue: [ ^ nil ].
@@ -354,7 +385,7 @@ BslReleaseTree >> evaluate: aNode [
 		aNode beNotSupported: ('no BaselineOf{1} at the checked-out commit' format: { aNode name }).
 		^ nil ].
 	self evaluate: aNode releasing: checkedOut.
-	^ (releasing includes: aNode name)
+	^ (self isSelected: aNode)
 		  ifTrue: [ checkedOut ]
 		  ifFalse: [ self baselineOf: aNode at: aNode pinnedTagName ]
 ]
@@ -396,8 +427,9 @@ BslReleaseTree >> evaluateRoot [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> fetch: aNode [
-	"Check 10 of the class comment. The repository is not ours: whatever the fetch fails with (no network, no access) becomes the state of aNode, not an error of the tree"
+	"Check 10 of the class comment. The repository is not ours: whatever the fetch fails with (no network, no access) becomes the state of aNode, not an error of the tree. Not fetched again when only the selection changed"
 
+	fetching ifFalse: [ ^ true ].
 	[ access fetch: aNode projectUrl ]
 		on: Error
 		do: [ :error |
@@ -425,6 +457,12 @@ BslReleaseTree >> isReady: aNode [
 		aNode beBehind.
 		^ false ].
 	^ true
+]
+
+{ #category : 'selecting' }
+BslReleaseTree >> isSelected: aNode [
+
+	^ choices includesKey: aNode name
 ]
 
 { #category : 'private - building' }
@@ -473,6 +511,30 @@ BslReleaseTree >> notSupported: aNode because: aReason [
 	^ nil
 ]
 
+{ #category : 'tags' }
+BslReleaseTree >> proposedTagsOf: aNode [
+	"The tags proposed to release aNode with, the default first: the next patch, minor and major versions after its latest version tag; v1.0.0, v0.1.0 and v0.0.1 for a first release"
+
+	| latest |
+	latest := aNode latestTag ifNil: [ ^ #( 'v1.0.0' 'v0.1.0' 'v0.0.1' ) ] ifNotNil: [ :tag | tag semanticVersion ].
+	^ {
+		  (latest major -> latest minor -> (latest patch + 1)).
+		  (latest major -> (latest minor + 1) -> 0).
+		  (latest major + 1 -> 0 -> 0) } collect: [ :each |
+			  'v{1}.{2}.{3}' format: {
+				  each key key.
+				  each key value.
+				  each value } ]
+]
+
+{ #category : 'private - building' }
+BslReleaseTree >> readAgain [
+	"Read the tree again after a change of selection, from the repositories as last fetched"
+
+	fetching := false.
+	self buildTree
+]
+
 { #category : 'private - evaluating' }
 BslReleaseTree >> readCommitsOf: aNode [
 	"For check 20 of the class comment: give aNode its highest vX.Y.Z tag and the commits after it. Without such a tag, it has no commits listed and needs a first release"
@@ -483,11 +545,20 @@ BslReleaseTree >> readCommitsOf: aNode [
 	aNode commits: (latest ifNil: [ #(  ) ] ifNotNil: [ access commitsOf: aNode projectUrl since: latest name ])
 ]
 
-{ #category : 'accessing' }
-BslReleaseTree >> releasing: projectNames [
-	"The projects chosen to be released: their dependencies are read at their checked-out commit, the others' at the tag their parents pin"
+{ #category : 'tags' }
+BslReleaseTree >> refusalOf: aTagName for: aNode [
+	"Why aNode cannot be released as aTagName, nil when it can: the tag must be a strict vX.Y.Z (the only tags a release reads), new in its repository, and after its latest version tag (Metacello takes the highest)"
 
-	releasing := projectNames asSet
+	| version latest |
+	version := (IceTag named: aTagName inRepository: nil) semanticVersion.
+	version ifNil: [ ^ aTagName , ' is not vX.Y.Z' ].
+	((access tagsOf: aNode projectUrl) anySatisfy: [ :each | each name = aTagName ]) ifTrue: [ ^ aTagName , ' already exists' ].
+	latest := aNode latestTag ifNil: [ ^ nil ].
+	latest semanticVersion < version ifFalse: [
+		^ '{1} is not after {2}' format: {
+			  aTagName.
+			  latest name } ].
+	^ nil
 ]
 
 { #category : 'private - building' }
@@ -504,11 +575,40 @@ BslReleaseTree >> root [
 	^ root
 ]
 
+{ #category : 'selecting' }
+BslReleaseTree >> selectForRelease: aNode [
+	"Choose to release aNode, a project needing a release, with its first proposed tag. Its dependencies are then those of its checked-out commit, what will be released: the tree is read again, without fetching"
+
+	aNode isSelectable ifFalse: [
+		^ self error: ('{1} cannot be released: {2}' format: {
+			   aNode name.
+			   aNode stateText }) ].
+	choices at: aNode name put: (self proposedTagsOf: aNode) first.
+	self readAgain
+]
+
 { #category : 'initialization' }
 BslReleaseTree >> setDocument: aDocument projectUrl: aProjectUrl access: aRepositoryAccess [
 
 	document := aDocument.
 	projectUrl := aProjectUrl.
 	access := aRepositoryAccess.
-	releasing := Set new
+	choices := OrderedDictionary new.
+	fetching := true
+]
+
+{ #category : 'selecting' }
+BslReleaseTree >> tag: aNode as: aTagName [
+	"Release aNode, selected, as aTagName, which refusalOf:for: accepts"
+
+	(self isSelected: aNode) ifFalse: [ ^ self error: aNode name , ' is not selected' ].
+	(self refusalOf: aTagName for: aNode) ifNotNil: [ :refusal | ^ self error: refusal ].
+	choices at: aNode name put: aTagName
+]
+
+{ #category : 'selecting' }
+BslReleaseTree >> tagOf: aNode [
+	"The tag chosen to release aNode with, nil when it is not selected"
+
+	^ choices at: aNode name ifAbsent: [ nil ]
 ]

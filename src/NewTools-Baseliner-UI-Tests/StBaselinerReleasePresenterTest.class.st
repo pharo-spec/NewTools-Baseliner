@@ -14,6 +14,7 @@ Class {
 
 { #category : 'helpers' }
 StBaselinerReleasePresenterTest >> clap [
+	"Clap as the tree has it now: selecting a project reads the tree again, into new nodes"
 
 	^ tree nodeNamed: 'Clap'
 ]
@@ -33,6 +34,35 @@ StBaselinerReleasePresenterTest >> setUp [
 	presenter := StBaselinerReleasePresenter newApplication: SpApplication new model: tree
 ]
 
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testAProposalChoosesItsTag [
+
+	presenter selectForRelease: self clap.
+	self selectClap.
+	presenter proposalButtons last click.
+	self assert: (tree tagOf: self clap) equals: 'v2.0.0'.
+	self assert: presenter tagInput text equals: 'v2.0.0'
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testARefusedTagIsExplainedAndNotTaken [
+
+	presenter selectForRelease: self clap.
+	self selectClap.
+	presenter tagInput text: 'v1.0.0'.
+	self assert: presenter refusalLabel label equals: 'v1.0.0 already exists'.
+	self assert: (tree tagOf: self clap) equals: 'v1.0.1'
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testDeselectingAProject [
+
+	presenter selectForRelease: self clap.
+	presenter deselectForRelease: self clap.
+	self deny: (tree isSelected: self clap).
+	self assert: (self textsOf: self clap) third equals: ''
+]
+
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testNoProjectSelectedShowsNoCommits [
 
@@ -49,11 +79,40 @@ StBaselinerReleasePresenterTest >> testRefreshReadsTheRepositoriesAgain [
 	self assert: presenter projectTree roots asArray equals: { tree root }
 ]
 
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testSelectingAProjectInTheOpenWindowShowsIt [
+	"Expanding the rows of the tree read again selects rows in Morphic: the selection is still the one of the user"
+
+	| window |
+	window := presenter open.
+	[
+		presenter selectForRelease: self clap.
+		presenter projectTree selectPath: #( 1 1 ).
+		self assert: presenter projectTree selectedItem identicalTo: self clap.
+		self assert: (presenter detailsText text includesSubstring: self clap stateText).
+		self assert: presenter proposalButtons first isEnabled ] ensure: [ window close ]
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testSelectingAProjectKeepsTheRowSelected [
+
+	self selectClap.
+	presenter selectForRelease: self clap.
+	self assert: presenter projectTree selectedItem identicalTo: self clap
+]
+
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testSelectingAProjectShowsItsCommits [
 
 	self selectClap.
 	self assert: presenter commitList items asArray equals: self clap commits asArray
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testSelectingAProjectShowsItsNewTag [
+
+	presenter selectForRelease: self clap.
+	self assert: (self textsOf: self clap) third equals: 'v1.0.1'
 ]
 
 { #category : 'tests' }
@@ -77,13 +136,13 @@ StBaselinerReleasePresenterTest >> testTheColumns [
 
 	self
 		assert: (presenter projectTree columns collect: [ :each | each title ] as: Array)
-		equals: #( 'Project' 'State' 'Latest tag' 'Commits' 'Details' )
+		equals: #( 'Project' 'Release' 'State' 'Latest tag' 'New tag' 'Commits' 'Details' )
 ]
 
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testTheColumnsOfAProjectNeedingRelease [
 
-	self assert: (self textsOf: self clap) equals: #( 'needs release' 'v1.0.0' '2' '2 commits after v1.0.0' )
+	self assert: (self textsOf: self clap) equals: #( 'needs release' 'v1.0.0' '' '2' '2 commits after v1.0.0' )
 ]
 
 { #category : 'tests' }
@@ -91,7 +150,7 @@ StBaselinerReleasePresenterTest >> testTheColumnsOfAProjectNotSupported [
 
 	self
 		assert: (self textsOf: (tree nodeNamed: 'Shapes'))
-		equals: #( 'not supported yet' '' '' 'not on GitHub: gitlab://pharo-contributions/Shapes:v1.0.0' )
+		equals: #( 'not supported yet' '' '' '' 'not on GitHub: gitlab://pharo-contributions/Shapes:v1.0.0' )
 ]
 
 { #category : 'tests' }
@@ -99,8 +158,18 @@ StBaselinerReleasePresenterTest >> testTheColumnsShowTheTexts [
 	"The text columns of the tree are those whose texts textsOf: answers"
 
 	self
-		assert: (presenter projectTree columns allButFirst collect: [ :each | each title ] as: Array)
+		assert: ((presenter projectTree columns allButFirst: 2) collect: [ :each | each title ] as: Array)
 		equals: (presenter textColumns collect: [ :each | each key key ] as: Array)
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testTheProposalsNameTheirTags [
+
+	presenter selectForRelease: self clap.
+	self selectClap.
+	self
+		assert: (presenter proposalButtons collect: [ :each | each label ] as: Array)
+		equals: #( 'Patch v1.0.1' 'Minor v1.1.0' 'Major v2.0.0' )
 ]
 
 { #category : 'tests' }
@@ -109,10 +178,36 @@ StBaselinerReleasePresenterTest >> testTheRootOfTheTreeIsTheOnlyRoot [
 	self assert: presenter projectTree roots asArray equals: { tree root }
 ]
 
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testTheTagOfAProjectNotSelectedCannotBeChosen [
+
+	self selectClap.
+	self deny: presenter tagInput isEnabled.
+	self deny: (presenter proposalButtons anySatisfy: [ :each | each isEnabled ])
+]
+
+{ #category : 'tests - selection' }
+StBaselinerReleasePresenterTest >> testTheTagOfASelectedProjectCanBeTyped [
+
+	presenter selectForRelease: self clap.
+	self selectClap.
+	presenter tagInput text: 'v1.2.0'.
+	self assert: (tree tagOf: self clap) equals: 'v1.2.0'.
+	self assert: presenter refusalLabel label isEmpty
+]
+
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testTheTitleNamesTheProject [
 
 	self assert: presenter windowTitle equals: 'Release of Root'
+]
+
+{ #category : 'tests' }
+StBaselinerReleasePresenterTest >> testTheWindowOpens [
+
+	| window |
+	window := presenter open.
+	[ self assert: window isOpen ] ensure: [ window close ]
 ]
 
 { #category : 'helpers' }

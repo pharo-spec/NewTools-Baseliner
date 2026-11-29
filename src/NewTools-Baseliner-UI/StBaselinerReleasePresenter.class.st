@@ -1,7 +1,7 @@
 "
-I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. Nothing is changed: I only read (and fetch) the repositories. Choosing the projects to release, their tags, and running the release come in the next steps of the release plan.
+I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed: I only read (and fetch) the repositories. Showing the plan and running the release come in the next steps of the release plan.
 
-My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, latest `vX.Y.Z` tag, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its latest tag.
+My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, latest `vX.Y.Z` tag, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its latest tag (to choose its tag: is it a major?). When it is selected to be released, its tag can be typed, or chosen among three proposals (patch, minor, major); a refused tag is not taken, and the reason is shown under it.
 
 ## Examples
 
@@ -24,6 +24,9 @@ StBaselinerReleasePresenter exampleNewToolsBaseliner
 
 ## Implementation Notes
 
+- The release check box comes after the project name: a tree indents its first column. It is a column view column of mine, not an `SpCheckBoxTableColumn`, which cannot disable a row and registers its handlers again each time a row presenter is bound to another project.
+- Selecting a project reads the tree again into new nodes (`treeChanged`): the row of the same project is selected again. In Morphic, expanding a path selects it (`SpMorphicTreeTableDataSource>>expandPath:`, a Spec bug), so the selection is cleared after the rows are expanded.
+
 - The text columns are defined once, in `textColumns` (title, width, text of a node): the tree table is built from it and `textsOf:` answers the texts of a row from it.
 "
 Class {
@@ -34,7 +37,10 @@ Class {
 		'projectTree',
 		'detailsText',
 		'commitList',
-		'commitsLabel'
+		'commitsLabel',
+		'tagInput',
+		'proposalButtons',
+		'refusalLabel'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -105,7 +111,9 @@ StBaselinerReleasePresenter >> commitList [
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> connectPresenters [
 
-	projectTree whenSelectedItemChangedDo: [ :node | self showNode: node ]
+	projectTree whenSelectedItemChangedDo: [ :node | self showNode: node ].
+	tagInput whenTextChangedDo: [ :text | self tagTyped: text ].
+	proposalButtons do: [ :each | each action: [ tagInput text: (each propertyAt: #tag) ] ]
 ]
 
 { #category : 'layout' }
@@ -118,7 +126,12 @@ StBaselinerReleasePresenter >> defaultLayout [
 			   add: projectTree;
 			   add: (SpPanedLayout newLeftToRight
 				    positionOfSlider: 50 percent;
-				    add: detailsText;
+				    add: (SpBoxLayout newTopToBottom
+					     spacing: 5;
+					     add: detailsText;
+					     add: self tagLayout expand: false;
+					     add: refusalLabel expand: false;
+					     yourself);
 				    add: (SpBoxLayout newTopToBottom
 					     add: commitsLabel expand: false;
 					     add: commitList;
@@ -144,6 +157,14 @@ StBaselinerReleasePresenter >> descriptionOf: aNode [
 				  cr;
 				  nextPutAll: 'Depended on by: '.
 			  parents do: [ :each | stream nextPutAll: each name ] separatedBy: [ stream nextPutAll: ', ' ] ] ]
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> deselectForRelease: aNode [
+	"Do not release aNode. The tree is read again, keeping the row selected"
+
+	self model deselectForRelease: aNode.
+	self treeChanged
 ]
 
 { #category : 'accessing' }
@@ -187,6 +208,12 @@ StBaselinerReleasePresenter >> initializePresenters [
 	detailsText := self newText
 		               beNotEditable;
 		               yourself.
+	tagInput := self newTextInput
+		            placeholder: 'vX.Y.Z';
+		            help: 'The tag to release the selected project with: a new vX.Y.Z after its latest version tag';
+		            yourself.
+	proposalButtons := (1 to: 3) collect: [ :each | self newButton ].
+	refusalLabel := self newLabel.
 	commitsLabel := self newLabel.
 	commitList := self newEasyListView
 		              display: [ :each | each ];
@@ -210,18 +237,20 @@ StBaselinerReleasePresenter >> latestTagOf: aNode [
 
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> modelChanged [
-	"Show the projects of the new tree, every one reachable without opening a row"
+	"Show the projects of the new tree, every one reachable without opening a row, none selected"
 
 	self model ifNil: [ ^ self ].
 	projectTree roots: { self model root }.
 	self expandProjects.
+	"Workaround for a Spec bug: in Morphic, expanding a path selects it (SpMorphicTreeTableDataSource>>expandPath:)"
+	projectTree unselectAll.
 	self showNode: nil.
 	self withWindowDo: [ :window | window title: self windowTitle ]
 ]
 
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> newProjectTree [
-	"One row per project, its dependencies below it: its icon and name, then the textColumns"
+	"One row per project, its dependencies below it: its icon and name, whether to release it, then the textColumns. The check box comes after the name: a tree indents its first column"
 
 	| tree |
 	tree := self newEasyTreeColumnView
@@ -233,6 +262,7 @@ StBaselinerReleasePresenter >> newProjectTree [
 			         addColumn: (SpStringTableColumn evaluated: [ :node | node name ]);
 			         width: 200;
 			         yourself);
+		        addColumn: self newReleaseColumn;
 		        children: [ :node | node children ];
 		        yourself.
 	self textColumns do: [ :each |
@@ -241,6 +271,26 @@ StBaselinerReleasePresenter >> newProjectTree [
 		each key value ifNotNil: [ :width | column width: width ].
 		tree addColumn: column ].
 	^ tree
+]
+
+{ #category : 'initialization' }
+StBaselinerReleasePresenter >> newReleaseColumn [
+	"A check box per row, enabled only for a project needing a release. Written as a column view column, not as an SpCheckBoxTableColumn: that one cannot disable a row, and registers its handlers again each time a row presenter is bound to another project. Here the handler is registered once, when the row presenter is made, and finds its project in the row presenter"
+
+	^ SpColumnViewColumn new
+		  title: 'Release';
+		  width: 60;
+		  setup: [ :cell |
+			  | checkBox |
+			  checkBox := cell newCheckBox.
+			  checkBox whenChangedDo: [ :state | self releaseCheckBox: checkBox changedTo: state ].
+			  checkBox ];
+		  bind: [ :checkBox :node |
+			  checkBox
+				  propertyAt: #node put: node;
+				  enabled: node isSelectable;
+				  state: (self model isSelected: node) ];
+		  yourself
 ]
 
 { #category : 'private - showing' }
@@ -259,6 +309,12 @@ StBaselinerReleasePresenter >> projectTree [
 	^ projectTree
 ]
 
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> proposalButtons [
+
+	^ proposalButtons
+]
+
 { #category : 'actions' }
 StBaselinerReleasePresenter >> refresh [
 	"Fetch every repository and check every project again"
@@ -267,10 +323,37 @@ StBaselinerReleasePresenter >> refresh [
 	self modelChanged
 ]
 
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> refusalLabel [
+
+	^ refusalLabel
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> releaseCheckBox: aCheckBox changedTo: aBoolean [
+	"The user checked or unchecked the box of a row. Binding a box to its project also sets it: nothing then changes"
+
+	| node |
+	node := aCheckBox propertyAt: #node ifAbsent: [ ^ self ].
+	aBoolean = (self model isSelected: node) ifTrue: [ ^ self ].
+	aBoolean
+		ifTrue: [ self selectForRelease: node ]
+		ifFalse: [ self deselectForRelease: node ]
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> selectForRelease: aNode [
+	"Release aNode, with its first proposed tag. The tree is read again (its dependencies are now those of its checked-out commit), keeping the row selected"
+
+	self model selectForRelease: aNode.
+	self treeChanged
+]
+
 { #category : 'private - showing' }
 StBaselinerReleasePresenter >> showNode: aNode [
-	"Show the state of aNode, where it comes from, and the commits after its latest version tag; nothing when no project is selected"
+	"Show the state of aNode, where it comes from, its tag when it is selected, and the commits after its latest version tag; nothing when no project is selected"
 
+	self showTagOf: aNode.
 	aNode ifNil: [
 		detailsText text: ''.
 		commitsLabel label: ''.
@@ -281,13 +364,81 @@ StBaselinerReleasePresenter >> showNode: aNode [
 	commitList items: (aNode commits ifNil: [ #(  ) ])
 ]
 
+{ #category : 'private - showing' }
+StBaselinerReleasePresenter >> showProposal: aTagName on: aButton kind: aString [
+	"aButton proposes aTagName, the next aString (Patch, Minor, Major) version; disabled without a tag"
+
+	aButton
+		propertyAt: #tag put: aTagName;
+		enabled: aTagName isNotNil;
+		label: (aTagName ifNil: [ aString ] ifNotNil: [
+			 '{1} {2}' format: {
+				 aString.
+				 aTagName } ])
+]
+
+{ #category : 'private - showing' }
+StBaselinerReleasePresenter >> showTagOf: aNode [
+	"The tag of aNode can be chosen when it is selected: typed, or one of the three proposals (patch, minor, major)"
+
+	| selected proposals |
+	selected := aNode isNotNil and: [ self model isSelected: aNode ].
+	tagInput
+		enabled: selected;
+		text: (selected
+			 ifTrue: [ self model tagOf: aNode ]
+			 ifFalse: [ '' ]).
+	refusalLabel label: ''.
+	proposals := selected
+		             ifTrue: [ self model proposedTagsOf: aNode ]
+		             ifFalse: [ #( nil nil nil ) ].
+	proposalButtons doWithIndex: [ :button :index |
+		self showProposal: (proposals at: index) on: button kind: (#( 'Patch' 'Minor' 'Major' ) at: index) ]
+]
+
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> tagInput [
+
+	^ tagInput
+]
+
+{ #category : 'layout' }
+StBaselinerReleasePresenter >> tagLayout [
+	"The tag of the selected project, and the three proposals"
+
+	| row |
+	row := SpBoxLayout newLeftToRight
+		       spacing: 5;
+		       add: 'New tag' expand: false;
+		       add: tagInput withConstraints: [ :constraints | constraints width: 90 ];
+		       yourself.
+	proposalButtons do: [ :each | row add: each expand: false ].
+	^ row
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> tagTyped: aString [
+	"Release the selected project as aString when the tree accepts it; otherwise say why"
+
+	| node |
+	node := projectTree selectedItem.
+	(node isNotNil and: [ self model isSelected: node ]) ifFalse: [ ^ self ].
+	(self model refusalOf: aString for: node)
+		ifNil: [
+			refusalLabel label: ''.
+			self model tag: node as: aString.
+			projectTree refresh ]
+		ifNotNil: [ :refusal | refusalLabel label: refusal ]
+]
+
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> textColumns [
-	"The columns after the project, as title -> width -> the text of a node: its state, its latest version tag, the number of commits after it, and why it has this state. A nil width takes the rest of the row"
+	"The columns after the project, as title -> width -> the text of a node: its state, its latest version tag, the tag chosen to release it, the number of commits after its latest tag, and why it has this state. A nil width takes the rest of the row"
 
 	^ {
 		  ('State' -> 110 -> [ :node | node stateName ]).
 		  ('Latest tag' -> 80 -> [ :node | self latestTagOf: node ]).
+		  ('New tag' -> 80 -> [ :node | (self model tagOf: node) ifNil: [ '' ] ]).
 		  ('Commits' -> 70 -> [ :node | self commitCountOf: node ]).
 		  ('Details' -> nil -> [ :node | node detailText ]) }
 ]
@@ -297,6 +448,16 @@ StBaselinerReleasePresenter >> textsOf: aNode [
 	"The texts the row of aNode shows after its name"
 
 	^ self textColumns collect: [ :each | each value value: aNode ]
+]
+
+{ #category : 'private - showing' }
+StBaselinerReleasePresenter >> treeChanged [
+	"Show the tree read again into new nodes, with the row of the same project selected"
+
+	| selectedName |
+	selectedName := projectTree selectedItem ifNotNil: [ :node | node name ].
+	self modelChanged.
+	selectedName ifNotNil: [ (self model nodeNamed: selectedName) ifNotNil: [ :node | projectTree selectPath: (self pathOf: node) ] ]
 ]
 
 { #category : 'accessing' }
