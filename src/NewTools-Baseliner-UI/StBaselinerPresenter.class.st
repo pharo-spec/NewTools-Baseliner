@@ -46,7 +46,8 @@ Class {
 		'summaryLabel',
 		'undoButton',
 		'saveButton',
-		'editToolbar'
+		'editToolbar',
+		'repositoryAccess'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -164,6 +165,7 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 				    initialAnswer:
 				    (aSpec referencedSpec repositoryDescriptions ifEmpty: [ '' ] ifNotEmpty: [ :descriptions | descriptions first ]))
 				   ifNotNil: [ :repository | BslSetProjectRepository project: name repository: repository ] ]).
+		  ('Change the tag...' -> [ self changeTagTransformationFor: aSpec ]).
 		  ('Set what it loads...' -> [
 			   (self
 				    request: 'Packages or groups to load, separated by spaces; none for its default group'
@@ -189,12 +191,47 @@ StBaselinerPresenter >> categories [
 	^ #( #projects #packages #groups )
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> changeTagTransformationFor: aSpec [
+	"The transformation pinning the project aSpec to a tag chosen among the most recent of its repository, or nil when the user cancels or its repository has no tags to offer"
+
+	| description tags |
+	description := aSpec referencedSpec repositoryDescriptions
+		               ifEmpty: [ nil ]
+		               ifNotEmpty: [ :descriptions | BslRepositoryDescription fromString: descriptions first ].
+	description ifNil: [
+		self inform: aSpec name , ' has no repository of the form type://owner/project'.
+		^ nil ].
+	tags := [ self repositoryAccess recentTagNamesOf: description projectUrl count: 5 ]
+		        on: NotFound
+		        do: [ #(  ) ].
+	tags ifEmpty: [
+		self inform: 'No tag found in the clone of ' , description projectUrl.
+		^ nil ].
+	^ (self chooseTagOf: aSpec among: tags current: description version) ifNotNil: [ :tag |
+		  BslSetProjectRepository project: aSpec name repository: (description withVersion: tag) asString ]
+]
+
 { #category : 'private - tree' }
 StBaselinerPresenter >> childrenOf: anItem [
 
 	^ anItem isString
 		  ifTrue: [ self elementsIn: anItem ]
 		  ifFalse: [ #(  ) ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> chooseTagOf: aSpec among: tagNames current: aVersion [
+	"The tag the user chooses among tagNames, the most recent first, to pin aSpec to; nil when they cancel"
+
+	^ self application newSelect
+		  title: 'Baseliner';
+		  message: ('Pin {1} (now {2}) to one of its most recent tags' format: {
+			   aSpec name.
+			   (aVersion ifNil: [ 'no version' ]) });
+		  items: tagNames;
+		  display: [ :each | each ];
+		  openModal
 ]
 
 { #category : 'accessing - presenters' }
@@ -570,9 +607,9 @@ StBaselinerPresenter >> openFromImage [
 
 { #category : 'actions' }
 StBaselinerPresenter >> openRelease [
-	"Open the release window of the baseline shown, released from its Iceberg clone"
+	"Open the release window of the baseline shown, its repositories read through my repository access"
 
-	self openReleaseWith: BslIcebergRepositoryAccess new
+	self openReleaseWith: self repositoryAccess
 ]
 
 { #category : 'actions' }
@@ -650,6 +687,19 @@ StBaselinerPresenter >> report [
 	"The report of the last validation"
 
 	^ report
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> repositoryAccess [
+	"How the repositories of the projects are read: their tags, their release"
+
+	^ repositoryAccess ifNil: [ repositoryAccess := BslIcebergRepositoryAccess new ]
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> repositoryAccess: aRepositoryAccess [
+
+	repositoryAccess := aRepositoryAccess
 ]
 
 { #category : 'private - menus' }

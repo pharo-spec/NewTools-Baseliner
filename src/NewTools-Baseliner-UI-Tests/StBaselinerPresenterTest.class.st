@@ -14,6 +14,22 @@ Class {
 }
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> chooseTag: aTagName [
+	"Change the tag of Clap, choosing aTagName among the tags offered; answer the transformation"
+
+	| transformation |
+	transformation := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog presenter selectItem: aTagName.
+			dialog
+				beOk;
+				close ]
+		during: [ transformation := presenter changeTagTransformationFor: (self elementNamed: 'Clap') ].
+	^ transformation
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> declarations [
 	"A project, three packages (one for GemStone only), a group, and an undeclared requirement"
 
@@ -47,6 +63,18 @@ StBaselinerPresenterTest >> packageNames [
 StBaselinerPresenterTest >> profileNamed: aString [
 
 	^ presenter model profiles detect: [ :each | each name = aString ]
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> recordClapTags [
+	"Read the repository of Clap from a record of seven commits, each tagged, the newest being v2.0.0"
+
+	| access |
+	access := BslRecordedRepositoryAccess new.
+	access repository: 'github://o/clap' commits: #( 'a' 'b' 'c' 'd' 'e' 'f' 'g' ).
+	#( 'v0.1.0' 'v1.0.0' 'v1.1.0' 'v1.2.0' 'release' 'v1.3.0' 'v2.0.0' ) doWithIndex: [ :each :index |
+		access repository: 'github://o/clap' tag: each at: index ].
+	presenter repositoryAccess: access
 ]
 
 { #category : 'helpers' }
@@ -127,6 +155,47 @@ StBaselinerPresenterTest >> testApplyingATransformationUpdatesTheTreeAndTheFindi
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	self assert: self packageNames equals: #( 'Core' 'UI' 'Model' ).
 	self deny: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - tags' }
+StBaselinerPresenterTest >> testChangingTheTagCancelledChangesNothing [
+
+	| transformation |
+	self recordClapTags.
+	transformation := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog | dialog close ]
+		during: [ transformation := presenter changeTagTransformationFor: (self elementNamed: 'Clap') ].
+	self assert: transformation isNil
+]
+
+{ #category : 'tests - tags' }
+StBaselinerPresenterTest >> testChangingTheTagOfAProjectNotClonedChangesNothing [
+
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	self assert: (presenter changeTagTransformationFor: (self elementNamed: 'Clap')) isNil
+]
+
+{ #category : 'tests - tags' }
+StBaselinerPresenterTest >> testChangingTheTagOffersTheFiveMostRecentTags [
+
+	| offered |
+	self recordClapTags.
+	offered := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			offered := dialog presenter items asArray.
+			dialog close ]
+		during: [ presenter changeTagTransformationFor: (self elementNamed: 'Clap') ].
+	self assert: offered equals: #( 'v2.0.0' 'v1.3.0' 'release' 'v1.2.0' 'v1.1.0' )
+]
+
+{ #category : 'tests - tags' }
+StBaselinerPresenterTest >> testChangingTheTagPinsTheChosenTag [
+
+	self recordClapTags.
+	presenter applyTransformation: (self chooseTag: 'v1.3.0').
+	self assert: (self elementNamed: 'Clap') referencedSpec repositoryDescriptions asArray equals: #( 'github://o/clap:v1.3.0/src' )
 ]
 
 { #category : 'tests' }
@@ -312,7 +381,7 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 
 	self
 		assert: ((presenter actionsFor: (self elementNamed: 'Clap')) collect: [ :each | each key ] as: Array)
-		equals: #( 'Set the repository...' 'Set what it loads...' 'Remove the project' )
+		equals: #( 'Set the repository...' 'Change the tag...' 'Set what it loads...' 'Remove the project' )
 ]
 
 { #category : 'tests - selection' }

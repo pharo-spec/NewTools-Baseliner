@@ -280,6 +280,13 @@ BslIcebergRepositoryAccess >> pushTag: aTagName of: aProjectUrl [
 			progress: IcePushTransferProgress new ]
 ]
 
+{ #category : 'private' }
+BslIcebergRepositoryAccess >> recencyOfTag: aTag in: aProjectUrl [
+	"The date of its commit"
+
+	^ aTag commit datetime
+]
+
 { #category : 'accessing' }
 BslIcebergRepositoryAccess >> repositories [
 	"The Iceberg repositories I look clones up in: Iceberg's registry unless I was given others"

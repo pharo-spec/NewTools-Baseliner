@@ -257,6 +257,13 @@ BslRecordedRepositoryAccess >> pushTag: aTagName of: aProjectUrl [
 	self record: 'push the tag {1} of {2}' with: aTagName of: aProjectUrl
 ]
 
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> recencyOfTag: aTag in: aProjectUrl [
+	"The index of its commit in the history of aProjectUrl, 1 being the oldest"
+
+	^ (self tagsAt: aProjectUrl) at: aTag name
+]
+
 { #category : 'private - writing' }
 BslRecordedRepositoryAccess >> record: aPattern with: aValue of: aProjectUrl [
 

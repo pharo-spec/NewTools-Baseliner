@@ -128,6 +128,19 @@ BslRepositoryAccess >> isCloned: aProjectUrl [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'private' }
+BslRepositoryAccess >> isTag: aTag moreRecentThan: anotherTag in: aProjectUrl [
+	"Whether aTag comes before anotherTag among the recent tags of aProjectUrl"
+
+	| recency otherRecency |
+	recency := self recencyOfTag: aTag in: aProjectUrl.
+	otherRecency := self recencyOfTag: anotherTag in: aProjectUrl.
+	recency = otherRecency ifFalse: [ ^ recency > otherRecency ].
+	aTag isVersionTag = anotherTag isVersionTag ifFalse: [ ^ aTag isVersionTag ].
+	aTag isVersionTag ifTrue: [ ^ aTag semanticVersion >= anotherTag semanticVersion ].
+	^ aTag name >= anotherTag name
+]
+
 { #category : 'accessing' }
 BslRepositoryAccess >> latestVersionTagOf: aProjectUrl [
 	"The tag of the clone of aProjectUrl with the highest version (an IceTag named vX.Y.Z), nil when it has none"
@@ -163,6 +176,22 @@ BslRepositoryAccess >> pushTag: aTagName of: aProjectUrl [
 	"Push the tag aTagName of the clone of aProjectUrl to its remote"
 
 	^ self subclassResponsibility
+]
+
+{ #category : 'private' }
+BslRepositoryAccess >> recencyOfTag: aTag in: aProjectUrl [
+	"A magnitude ordering the tags of aProjectUrl by the age of their commit, the most recent being the highest"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'accessing' }
+BslRepositoryAccess >> recentTagNamesOf: aProjectUrl count: anInteger [
+	"The names of at most anInteger tags of the clone of aProjectUrl, the most recent first, to choose a newer one to pin. Among the tags of a same commit, its vX.Y.Z ones come first, the highest first"
+
+	| sorted |
+	sorted := (self tagsOf: aProjectUrl) asArray sort: [ :a :b | self isTag: a moreRecentThan: b in: aProjectUrl ].
+	^ (sorted first: (anInteger min: sorted size)) collect: [ :each | each name ]
 ]
 
 { #category : 'private' }

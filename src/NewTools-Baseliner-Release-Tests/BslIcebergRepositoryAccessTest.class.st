@@ -370,6 +370,24 @@ BslIcebergRepositoryAccessTest >> testPushTagPushesTheTag [
 	self assert: ((self cloneOfRemote tags collect: [ :each | each name ]) includes: 'v1.1.0')
 ]
 
+{ #category : 'tests - tags' }
+BslIcebergRepositoryAccessTest >> testRecentTagNamesAreAtMostTheCountAsked [
+
+	repository headCommit createTag: 'release-3'.
+	repository headCommit createTag: 'v1.1.0'.
+	self assert: (access recentTagNamesOf: self clap count: 2) size equals: 2
+]
+
+{ #category : 'tests - tags' }
+BslIcebergRepositoryAccessTest >> testRecentTagNamesOfACommitPutItsVersionTagsFirst [
+	"The tags of the head, the most recent commit, come first: its version tags, highest first, then the others"
+
+	repository headCommit createTag: 'release-3'.
+	repository headCommit createTag: 'v1.10.0'.
+	repository headCommit createTag: 'v1.9.0'.
+	self assert: ((access recentTagNamesOf: self clap count: 5) first: 2) equals: #( 'v1.10.0' 'v1.9.0' )
+]
+
 { #category : 'tests - writing' }
 BslIcebergRepositoryAccessTest >> testTagTagsTheHead [
 

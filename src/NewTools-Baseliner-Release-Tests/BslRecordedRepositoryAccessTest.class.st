@@ -264,6 +264,33 @@ BslRecordedRepositoryAccessTest >> testPushTag [
 	self assert: access actions last equals: 'push the tag v1.2.0 of Clap'
 ]
 
+{ #category : 'tests - tags' }
+BslRecordedRepositoryAccessTest >> testRecentTagNamesAreAtMostTheCountAsked [
+
+	self assert: (access recentTagNamesOf: self clap count: 2) equals: #( 'release-3' 'v1.1.0' )
+]
+
+{ #category : 'tests - tags' }
+BslRecordedRepositoryAccessTest >> testRecentTagNamesAreTheNewestFirst [
+
+	access repository: self clap tag: 'v1.2.0' at: 4.
+	self assert: (access recentTagNamesOf: self clap count: 5) equals: #( 'v1.2.0' 'release-3' 'v1.1.0' 'v1.0.0' )
+]
+
+{ #category : 'tests - tags' }
+BslRecordedRepositoryAccessTest >> testRecentTagNamesOfACommitPutItsVersionTagsFirst [
+
+	access repository: self clap tag: 'v1.1.x' at: 3.
+	access repository: self clap tag: 'v1.2.0' at: 3.
+	self assert: (access recentTagNamesOf: self clap count: 3) equals: #( 'v1.2.0' 'v1.1.x' 'release-3' )
+]
+
+{ #category : 'tests - errors' }
+BslRecordedRepositoryAccessTest >> testRecentTagNamesOfNotClonedRaisesNotFound [
+
+	self should: [ access recentTagNamesOf: 'github://pharo-contributions/Unknown' count: 5 ] raise: NotFound
+]
+
 { #category : 'tests - writing errors' }
 BslRecordedRepositoryAccessTest >> testRecordedFailureRaisesError [
 
