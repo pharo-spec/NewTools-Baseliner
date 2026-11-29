@@ -271,6 +271,17 @@ BslBaselineDocument >> canUndo [
 	^ self history isNotEmpty
 ]
 
+{ #category : 'saving' }
+BslBaselineDocument >> changedElementNames [
+	"The names of the packages, groups and projects whose declarations differ from those read or last saved, the added ones included: what saving would change. A removed element is not named: it is no longer shown"
+
+	| current saved |
+	self hasUnsavedChanges ifFalse: [ ^ Set new ].
+	current := self signaturesOf: self declarations.
+	saved := self signaturesOf: self savedDocument declarations.
+	^ (current keys select: [ :each | (current at: each) ~= (saved at: each ifAbsent: [ nil ]) ]) asSet
+]
+
 { #category : 'accessing' }
 BslBaselineDocument >> classDefinition [
 
@@ -437,6 +448,13 @@ BslBaselineDocument >> save [
 	self history removeAll
 ]
 
+{ #category : 'saving' }
+BslBaselineDocument >> savedDocument [
+	"A document on my sources as read or last saved, from my origin: the baseline without my unsaved changes"
+
+	^ self class onDefinitions: savedDefinitions origin: origin
+]
+
 { #category : 'accessing' }
 BslBaselineDocument >> selectors [
 
@@ -460,6 +478,20 @@ BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
 	origin := anOrigin.
 	self classDefinition.
 	self baselineSelector
+]
+
+{ #category : 'private - saving' }
+BslBaselineDocument >> signaturesOf: someDeclarations [
+	"For each name declared, its declarations as texts comparing equal when they declare the same thing: where, for which attributes, and the formatted code, so that a method reformatted by a transformation does not change them"
+
+	^ (someDeclarations groupedBy: [ :each | each name ]) collect: [ :declarations |
+		  declarations
+			  collect: [ :each |
+				  {
+					  each selector.
+					  each attributeLevels.
+					  each node formattedCode } ]
+			  as: Array ]
 ]
 
 { #category : 'accessing' }

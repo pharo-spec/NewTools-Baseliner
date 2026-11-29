@@ -74,6 +74,12 @@ BslDocumentSavingTest >> rewrite: aFile with: aString [
 ]
 
 { #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testANewDocumentHasNoChangedElements [
+
+	self assert: (BslBaselineDocument onTonelFile: self fileWithFixture) changedElementNames isEmpty
+]
+
+{ #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testANewDocumentHasNoUnsavedChanges [
 
 	| document |
@@ -91,6 +97,15 @@ BslDocumentSavingTest >> testASavedFileReadsAsTheDocument [
 	self addModelTo: document.
 	document save.
 	self assert: ((BslBaselineDocument onTonelFile: file) sourceOf: #baseline:) lines equals: (document sourceOf: #baseline:) lines
+]
+
+{ #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testAnAddedElementIsChanged [
+
+	| document |
+	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	self addModelTo: document.
+	self assert: document changedElementNames asSet equals: #( 'Fixture-Model' ) asSet
 ]
 
 { #category : 'tests - saving errors' }
@@ -152,6 +167,16 @@ BslDocumentSavingTest >> testSavingEndsTheHistory [
 	self deny: document hasUnsavedChanges
 ]
 
+{ #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testSavingLeavesNoChangedElements [
+
+	| document |
+	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	self addModelTo: document.
+	document save.
+	self assert: document changedElementNames isEmpty
+]
+
 { #category : 'tests - saving' }
 BslDocumentSavingTest >> testSavingLeavesTheOtherMethodsOfTheClass [
 
@@ -187,6 +212,30 @@ BslDocumentSavingTest >> testSavingWithoutChangesWritesNothing [
 ]
 
 { #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testTheChangedElementsAreThoseWhoseDeclarationChanged [
+
+	| document |
+	document := self documentWithBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.0.0/src'' ].
+		spec package: ''Core''.
+		spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ]'.
+	document apply: (BslSetProjectRepository project: 'Clap' repository: 'github://o/clap:v1.1.0/src').
+	self assert: document changedElementNames asSet equals: #( 'Clap' ) asSet
+]
+
+{ #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testTheSavedDocumentHasTheSourcesLastSaved [
+
+	| document original saved |
+	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	original := document sourceOf: #baseline:.
+	self addModelTo: document.
+	saved := document savedDocument.
+	self assert: (saved sourceOf: #baseline:) equals: original.
+	self deny: saved hasUnsavedChanges.
+	self assert: saved origin identicalTo: document origin
+]
+
+{ #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testTheUnsavedChangesGoFromTheReadSourceToTheCurrentOne [
 
 	| document original change |
@@ -200,6 +249,16 @@ BslDocumentSavingTest >> testTheUnsavedChangesGoFromTheReadSourceToTheCurrentOne
 	self assert: change selector equals: #baseline:.
 	self assert: change oldSource equals: original.
 	self assert: change newSource equals: (document sourceOf: #baseline:)
+]
+
+{ #category : 'tests - unsaved changes' }
+BslDocumentSavingTest >> testUndoingEveryChangeLeavesNoChangedElements [
+
+	| document |
+	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	self addModelTo: document.
+	document undo.
+	self assert: document changedElementNames isEmpty
 ]
 
 { #category : 'tests - unsaved changes' }

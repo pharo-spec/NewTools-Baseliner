@@ -12,7 +12,7 @@ StBaselinerPresenter exampleBaseliner
 
 ## Design Rationale
 
-- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and writes them back to the class or the file it came from; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone.
+- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and writes them back to the class or the file it came from; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone. Until then, the tree marks the elements changed with * and a color, and the title the baseline with *: the changes stay in the window until saved. A release reads the baseline as saved, so ""Release..."" asks first whether to save them.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The findings come from all the profiles at once (their Profiles column says which), independently of the profile shown in the tree.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
@@ -47,7 +47,8 @@ Class {
 		'undoButton',
 		'saveButton',
 		'editToolbar',
-		'repositoryAccess'
+		'repositoryAccess',
+		'changedNames'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -196,9 +197,7 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 	"The transformation pinning the project aSpec to a tag chosen among the most recent of its repository, or nil when the user cancels or its repository has no tags to offer"
 
 	| description tags |
-	description := aSpec referencedSpec repositoryDescriptions
-		               ifEmpty: [ nil ]
-		               ifNotEmpty: [ :descriptions | BslRepositoryDescription fromString: descriptions first ].
+	description := self repositoryDescriptionOf: aSpec.
 	description ifNil: [
 		self inform: aSpec name , ' has no repository of the form type://owner/project'.
 		^ nil ].
@@ -210,6 +209,20 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 		^ nil ].
 	^ (self chooseTagOf: aSpec among: tags current: description version) ifNotNil: [ :tag |
 		  BslSetProjectRepository project: aSpec name repository: (description withVersion: tag) asString ]
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> changedColor [
+	"Orange reads on light and dark themes alike"
+
+	^ Color orange
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> changedNames [
+	"The names of the elements changed since the baseline was read or saved, computed once per change of the document"
+
+	^ changedNames ifNil: [ changedNames := Set new ]
 ]
 
 { #category : 'private - tree' }
@@ -240,12 +253,21 @@ StBaselinerPresenter >> codeCheckBox [
 	^ codeCheckBox
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> colorOf: anItem [
+	"The color of its label: changedColor when its declaration changed since the baseline was read or saved, nil (the usual one) otherwise"
+
+	(self isChanged: anItem) ifFalse: [ ^ nil ].
+	^ self changedColor
+]
+
 { #category : 'initialization' }
 StBaselinerPresenter >> connectPresenters [
 
 	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
 	codeCheckBox whenChangedDo: [ self validateBaseline ].
 	elementTree whenSelectedItemChangedDo: [ :each | self showElement: each ].
+	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
 	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
 	findingTable whenSelectedItemChangedDo: [ :each | each ifNotNil: [ self showFinding: each ] ]
@@ -278,9 +300,12 @@ StBaselinerPresenter >> defaultLayout [
 		  add: (SpBoxLayout newLeftToRight
 			   spacing: 10;
 			   add: toolbar expand: false;
-			   add: codeCheckBox expand: false fill: false padding: 0;
+			   add: codeCheckBox
+			   expand: false
+			   fill: false
+			   padding: 0;
+			   add: editToolbar expand: false;
 			   add: profileList withConstraints: [ :constraints | constraints width: 160 ];
-			   add: editToolbar;
 			   yourself)
 		  expand: false;
 		  add: (SpPanedLayout newTopToBottom
@@ -336,26 +361,65 @@ StBaselinerPresenter >> detailsText [
 
 { #category : 'private - showing' }
 StBaselinerPresenter >> documentChanged [
-	"Show the tree of the new source under the same profile, validate it again, and enable undo and saving when there is something to undo or to save"
+	"Mark the elements changed since the baseline was read or saved, show the tree of the new source under the same profile, validate it again, and enable undo and saving when there is something to undo or to save"
 
+	changedNames := self model changedElementNames.
 	self showProfile: self profile.
 	self validateBaseline.
 	self updateButtons
 ]
 
+{ #category : 'private - release' }
+StBaselinerPresenter >> documentToRelease [
+	"The document to release: mine once saved when the user asks to save it, else the baseline as last saved, without my unsaved changes (a release commits the baseline of its clone). Nil when the user cancels the save"
+
+	self model hasUnsavedChanges ifFalse: [ ^ self model ].
+	(self application newConfirm
+		 title: 'Baseliner: release';
+		 label: 'The baseline has unsaved changes. Save them before opening the release tool?';
+		 acceptLabel: 'Save and Open Releaser';
+		 cancelLabel: 'Open Releaser';
+		 openModal) ifFalse: [ ^ self model savedDocument ].
+	self saveDocument.
+	^ self model hasUnsavedChanges
+		  ifTrue: [ nil ]
+		  ifFalse: [ self model ]
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> editToolbar [
+
+	^ editToolbar
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> elementActivated: anItem [
+	"A double click on a project opens its releaser"
+
+	(anItem isNotNil and: [ anItem isString not and: [ anItem isProjectReferenceSpec ] ]) ifTrue: [ self openReleaseOf: anItem ]
+]
+
 { #category : 'private - menus' }
 StBaselinerPresenter >> elementMenu [
-	"A menu with the actions on the selected element of the tree"
+	"A menu with the actions on the selected element of the tree; for a project, also opening its releaser"
 
-	| menu |
+	| menu selected |
 	menu := self newMenu.
-	elementTree selectedItem ifNil: [ ^ menu ].
+	selected := elementTree selectedItem ifNil: [ ^ menu ].
 	menu addGroup: [ :group |
-		(self actionsFor: elementTree selectedItem) do: [ :each |
+		(self actionsFor: selected) do: [ :each |
 			group addItem: [ :item |
 				item
 					name: each key;
 					action: [ self previewAndApply: each value value ] ] ] ].
+	(selected isString not and: [ selected isProjectReferenceSpec ]) ifTrue: [
+		menu addGroup: [ :group |
+			group addItem: [ :item |
+				item
+					name: 'Open Releaser';
+					icon: (self iconNamed: #publish);
+					help: 'Open the release tool on this project (also by double click)';
+					action: [ self openReleaseOf: selected ] ] ] ].
 	^ menu
 ]
 
@@ -442,9 +506,10 @@ StBaselinerPresenter >> initializePresenters [
 		                label: 'Vs Image';
 		                help: 'Also compare the baseline with the code of its packages loaded in this image (level 2 checks)';
 		                yourself.
-	elementTree := self newEasyTreeListView
+	elementTree := self newTree
 		               display: [ :each | self labelOf: each ];
 		               displayIcon: [ :each | self iconOf: each ];
+		               displayColor: [ :each | self colorOf: each ];
 		               children: [ :each | self childrenOf: each ];
 		               contextMenu: [ self elementMenu ];
 		               yourself.
@@ -463,12 +528,13 @@ StBaselinerPresenter >> initializePresenters [
 
 { #category : 'initialization' }
 StBaselinerPresenter >> initializeToolbar [
-	"The items added on the right of a toolbar are laid out from its right end: the last one added is the leftmost"
+	"Save and Undo have their own toolbar, laid out just after the Vs Image check box (defaultLayout), apart from the buttons reading a baseline"
 
 	saveButton := self newToolbarButton
 		              label: 'Save';
 		              icon: (self iconNamed: #smallSave);
-		              help: 'Write the changes back to the class or the file the baseline was read from';
+		              help:
+			              'Write the changes back to the class or the file the baseline was read from. The changed elements are marked with *';
 		              action: [ self saveDocument ];
 		              disable;
 		              yourself.
@@ -487,6 +553,12 @@ StBaselinerPresenter >> initializeToolbar [
 			            action: [ self openFromImage ];
 			            yourself);
 		           add: (self newToolbarButton
+			            label: 'From file...';
+			            icon: (self iconNamed: #folder);
+			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
+			            action: [ self openFromFile ];
+			            yourself);
+		           add: (self newToolbarButton
 			            label: 'Validate';
 			            icon: (self iconNamed: #smallOk);
 			            help: 'Check the baseline again under all its profiles';
@@ -496,19 +568,13 @@ StBaselinerPresenter >> initializeToolbar [
 			            label: 'Release...';
 			            icon: (self iconNamed: #publish);
 			            help:
-				            'Show which projects of this baseline and its dependencies need a release, and why the others cannot be released';
+				            'Show which projects of this baseline and its dependencies need a release, and why the others cannot be released. Asks first whether to save the unsaved changes';
 			            action: [ self openRelease ];
 			            yourself);
 		           yourself.
 	editToolbar := self newToolbar
 		               add: saveButton;
-		               addItemRight: (self newToolbarButton
-			                label: 'From file...';
-			                icon: (self iconNamed: #folder);
-			                help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
-			                action: [ self openFromFile ];
-			                yourself);
-		               addItemRight: undoButton;
+		               add: undoButton;
 		               yourself
 ]
 
@@ -521,6 +587,12 @@ StBaselinerPresenter >> initializeWindow: aWindowPresenter [
 		initialExtent: 1000 @ 700
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> isChanged: anItem [
+
+	^ anItem isString not and: [ self changedNames includes: anItem name ]
+]
+
 { #category : 'private - details' }
 StBaselinerPresenter >> kindOf: aSpec [
 
@@ -531,10 +603,18 @@ StBaselinerPresenter >> kindOf: aSpec [
 
 { #category : 'private - tree' }
 StBaselinerPresenter >> labelOf: anItem [
+	"Its name; for a project, followed by the version or branch its repository names, to spot it at once; followed by * when its declaration changed since the baseline was read or saved"
 
-	^ anItem isString
-		  ifTrue: [ anItem capitalized ]
-		  ifFalse: [ anItem name ]
+	anItem isString ifTrue: [ ^ anItem capitalized ].
+	^ String streamContents: [ :stream |
+		  stream nextPutAll: anItem name.
+		  anItem isProjectReferenceSpec ifTrue: [
+			  (self versionOf: anItem) ifNotNil: [ :pinned |
+				  stream
+					  nextPutAll: ' (';
+					  nextPutAll: pinned;
+					  nextPut: $) ] ].
+		  (self isChanged: anItem) ifTrue: [ stream nextPutAll: ' *' ] ]
 ]
 
 { #category : 'initialization' }
@@ -542,13 +622,13 @@ StBaselinerPresenter >> modelChanged [
 	"Show the profiles of the new document, the current Pharo first selected, and validate it"
 
 	self model ifNil: [ ^ self ].
+	changedNames := self model changedElementNames.
 	profileList items: self model profiles.
 	profileList selectItem: ((self model profiles includes: BslProfile current)
 		 ifTrue: [ BslProfile current ]
 		 ifFalse: [ self model profiles first ]).
 	self validateBaseline.
-	self updateButtons.
-	self withWindowDo: [ :window | window title: self windowTitle ]
+	self updateButtons
 ]
 
 { #category : 'initialization' }
@@ -607,21 +687,37 @@ StBaselinerPresenter >> openFromImage [
 
 { #category : 'actions' }
 StBaselinerPresenter >> openRelease [
-	"Open the release window of the baseline shown, its repositories read through my repository access"
+	"Open the release window of the baseline shown, its repositories read through my repository access. Answer its presenter, nil when the user cancels"
 
-	self openReleaseWith: self repositoryAccess
+	^ self openReleaseWith: self repositoryAccess
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> openReleaseOf: aProjectSpec [
+	"Open the release window of the project aProjectSpec, a dependency of the baseline shown (its menu, or a double click). Answer its presenter; nil, after telling the user, when its baseline is found neither in its clone nor in the image"
+
+	^ (self releaseTreeOf: aProjectSpec)
+		  ifNil: [
+			  self inform: ('No baseline of {1} found, neither in a clone nor in the image' format: { aProjectSpec name }).
+			  nil ]
+		  ifNotNil: [ :tree | self openReleaseOn: tree ]
+]
+
+{ #category : 'private - release' }
+StBaselinerPresenter >> openReleaseOn: aReleaseTree [
+	"Build aReleaseTree, reading its repositories, then open its release window. Answer its presenter"
+
+	| release |
+	release := self instantiate: StBaselinerReleasePresenter on: (StBaselinerReleasePresenter build: aReleaseTree).
+	release open.
+	^ release
 ]
 
 { #category : 'actions' }
 StBaselinerPresenter >> openReleaseWith: aRepositoryAccess [
-	"Open the release window of the baseline shown, whose repositories are read through aRepositoryAccess. Answer its presenter"
+	"Open the release window of the baseline shown, whose repositories are read through aRepositoryAccess. A release reads the baseline as saved: with unsaved changes, ask whether to save them first. Answer its presenter, nil when the user cancels"
 
-	| release |
-	release := self
-		           instantiate: StBaselinerReleasePresenter
-		           on: (StBaselinerReleasePresenter build: (BslReleaseTree on: self model access: aRepositoryAccess)).
-	release open.
-	^ release
+	^ self openReleaseOn: (BslReleaseTree on: (self documentToRelease ifNil: [ ^ nil ]) access: aRepositoryAccess)
 ]
 
 { #category : 'actions' }
@@ -682,6 +778,19 @@ StBaselinerPresenter >> rankOf: aFinding [
 	^ 3
 ]
 
+{ #category : 'private - release' }
+StBaselinerPresenter >> releaseTreeOf: aProjectSpec [
+	"The release tree of the project aProjectSpec: on its baseline at the head of its clone, as a release reads and commits it; else on its BaselineOf class loaded in the image. Nil when neither is found"
+
+	(self repositoryDescriptionOf: aProjectSpec) ifNotNil: [ :description |
+		([ self repositoryAccess baselineDocumentNamed: aProjectSpec name of: description projectUrl ]
+			 on: NotFound
+			 do: [ nil ]) ifNotNil: [ :document |
+			^ BslReleaseTree on: document projectUrl: description projectUrl access: self repositoryAccess ] ].
+	^ (self class environment classNamed: 'BaselineOf' , aProjectSpec name) ifNotNil: [ :baselineClass |
+		  BslReleaseTree on: (BslBaselineDocument onClass: baselineClass) access: self repositoryAccess ]
+]
+
 { #category : 'accessing' }
 StBaselinerPresenter >> report [
 	"The report of the last validation"
@@ -700,6 +809,15 @@ StBaselinerPresenter >> repositoryAccess [
 StBaselinerPresenter >> repositoryAccess: aRepositoryAccess [
 
 	repositoryAccess := aRepositoryAccess
+]
+
+{ #category : 'private - release' }
+StBaselinerPresenter >> repositoryDescriptionOf: aProjectSpec [
+	"The repository aProjectSpec declares, as a BslRepositoryDescription; nil when it declares none, or one not written type://owner/project"
+
+	^ aProjectSpec referencedSpec repositoryDescriptions
+		  ifEmpty: [ nil ]
+		  ifNotEmpty: [ :descriptions | BslRepositoryDescription fromString: descriptions first ]
 ]
 
 { #category : 'private - menus' }
@@ -861,9 +979,11 @@ StBaselinerPresenter >> undoButton [
 
 { #category : 'private - showing' }
 StBaselinerPresenter >> updateButtons [
+	"Enable undo and saving when there is something to undo or to save, and mark the title while there is something to save"
 
 	undoButton enabled: self model canUndo.
-	saveButton enabled: (self model origin canSave and: [ self model hasUnsavedChanges ])
+	saveButton enabled: (self model origin canSave and: [ self model hasUnsavedChanges ]).
+	self withWindowDo: [ :window | window title: self windowTitle ]
 ]
 
 { #category : 'actions' }
@@ -877,8 +997,24 @@ StBaselinerPresenter >> validateBaseline [
 	summaryLabel label: (self summaryAtLevel: validator level)
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> versionOf: aProjectSpec [
+	"The version or branch the repository of aProjectSpec names, 'default branch' when it names none; nil when it has no repository on a git hosting service"
+
+	| description |
+	description := self repositoryDescriptionOf: aProjectSpec.
+	(description isNotNil and: [ #( 'github' 'gitlab' 'bitbucket' ) includes: description type ]) ifFalse: [ ^ nil ].
+	^ description version ifNil: [ 'default branch' ]
+]
+
 { #category : 'accessing' }
 StBaselinerPresenter >> windowTitle [
+	"Followed by * while the baseline has unsaved changes"
 
-	^ self model ifNil: [ 'Baseliner' ] ifNotNil: [ :document | 'Baseliner: ' , document baselineClassName ]
+	^ self model ifNil: [ 'Baseliner' ] ifNotNil: [ :document |
+		  String streamContents: [ :stream |
+			  stream
+				  nextPutAll: 'Baseliner: ';
+				  nextPutAll: document baselineClassName.
+			  document hasUnsavedChanges ifTrue: [ stream nextPutAll: ' *' ] ] ]
 ]

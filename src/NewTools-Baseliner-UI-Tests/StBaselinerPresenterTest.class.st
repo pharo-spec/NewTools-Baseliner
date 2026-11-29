@@ -14,6 +14,13 @@ Class {
 }
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> changeClap [
+	"Pin Clap to another tag, without saving"
+
+	presenter applyTransformation: (BslSetProjectRepository project: 'Clap' repository: 'github://o/clap:v1.1.0/src')
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> chooseTag: aTagName [
 	"Change the tag of Clap, choosing aTagName among the tags offered; answer the transformation"
 
@@ -53,6 +60,16 @@ StBaselinerPresenterTest >> findingKinds [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> openReleaserOf: aName [
+	"Open the releaser of the project aName, and answer it once closed; nil when none opens"
+
+	| release |
+	release := presenter openReleaseOf: (self elementNamed: aName).
+	release ifNotNil: [ release window close ].
+	^ release
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> packageNames [
 	"The names of the packages the tree shows"
 
@@ -66,6 +83,19 @@ StBaselinerPresenterTest >> profileNamed: aString [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> recordClapClone [
+	"Read the repository of Clap from a record of its clone, whose baseline declares the package Clap-Core"
+
+	| access |
+	access := BslRecordedRepositoryAccess new.
+	access repository: 'github://o/clap' commits: #( 'First' ).
+	access repository: 'github://o/clap' baseline: (BslBaselineDocument
+		 tonelNamed: 'BaselineOfClap'
+		 withMethods: { (BslBaselineDocument baselineMethodDeclaring: 'spec package: ''Clap-Core''') }).
+	presenter repositoryAccess: access
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> recordClapTags [
 	"Read the repository of Clap from a record of seven commits, each tagged, the newest being v2.0.0"
 
@@ -75,6 +105,22 @@ StBaselinerPresenterTest >> recordClapTags [
 	#( 'v0.1.0' 'v1.0.0' 'v1.1.0' 'v1.2.0' 'release' 'v1.3.0' 'v2.0.0' ) doWithIndex: [ :each :index |
 		access repository: 'github://o/clap' tag: each at: index ].
 	presenter repositoryAccess: access
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> releaseAnswering: aBoolean [
+	"Ask to release the baseline shown, answering aBoolean to whether to save it first, and accepting the save it then shows; answer the release window opened, nil when none is"
+
+	| release |
+	release := nil.
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			((dialog presenter isKindOf: SpConfirmDialog) not or: [ aBoolean ]) ifTrue: [ dialog beOk ].
+			dialog close ]
+		during: [ release := presenter openRelease ].
+	release ifNotNil: [ release window close ].
+	^ release
 ]
 
 { #category : 'helpers' }
@@ -107,6 +153,28 @@ StBaselinerPresenterTest >> setUp [
 	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentWithBaseline: self declarations)
 ]
 
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testAChangedElementIsColored [
+
+	self changeClap.
+	self assert: (presenter colorOf: (self elementNamed: 'Clap')) equals: presenter changedColor.
+	self deny: (presenter colorOf: (self elementNamed: 'Core')) equals: presenter changedColor
+]
+
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testAChangedElementIsMarked [
+
+	self changeClap.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.1.0) *'.
+	self assert: (presenter labelOf: (self elementNamed: 'Core')) equals: 'Core'
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAPackageShowsNoVersion [
+
+	self assert: (presenter labelOf: (self elementNamed: 'Core')) equals: 'Core'
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testAPresenterWithoutDocumentHasAPlainTitle [
 
@@ -119,6 +187,51 @@ StBaselinerPresenterTest >> testAProfileThatCannotBeReadShowsNoElement [
 	presenter model: (self documentWithBaseline: 'spec package: ''X''. spec group: ''X'' with: #( ''A'' )').
 	self assert: self packageNames isEmpty.
 	self assert: (self findingKinds includes: #unreadableBaseline)
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAProjectNotOnAHostingServiceShowsNoVersion [
+
+	self useBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''http://smalltalkhub.com/mc/o/Clap/main'' ]'.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap'
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAProjectShowsItsBranch [
+
+	self useBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:dev/src'' ]'.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (dev)'
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAProjectShowsItsVersion [
+
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAProjectWithoutRepositoryShowsNoVersion [
+
+	self useBaseline: 'spec baseline: ''Clap''. spec package: ''Core'''.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap'
+]
+
+{ #category : 'tests - tree' }
+StBaselinerPresenterTest >> testAProjectWithoutVersionShowsTheDefaultBranch [
+
+	self useBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap/src'' ]'.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (default branch)'
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testActivatingAProjectOpensItsReleaser [
+
+	| releases |
+	self recordClapClone.
+	self selectElement: 'Clap'.
+	presenter elementTree doActivateSelected.
+	releases := presenter application windows select: [ :each | each presenter isKindOf: StBaselinerReleasePresenter ].
+	[ self assert: releases size equals: 1 ] ensure: [ releases do: [ :each | each close ] ]
 ]
 
 { #category : 'tests - transformations' }
@@ -155,6 +268,23 @@ StBaselinerPresenterTest >> testApplyingATransformationUpdatesTheTreeAndTheFindi
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	self assert: self packageNames equals: #( 'Core' 'UI' 'Model' ).
 	self deny: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testCancellingTheSaveBeforeReleasingReleasesNothing [
+
+	| release |
+	self useDocumentOnFile.
+	self changeClap.
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	release := nil.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			(dialog presenter isKindOf: SpConfirmDialog) ifTrue: [ dialog beOk ].
+			dialog close ]
+		during: [ release := presenter openRelease ].
+	self assert: release isNil.
+	self assert: presenter model hasUnsavedChanges
 ]
 
 { #category : 'tests - tags' }
@@ -242,6 +372,35 @@ StBaselinerPresenterTest >> testOpeningFromTheImageShowsTheChosenBaseline [
 	self assert: presenter model origin baselineClass identicalTo: BaselineOfMetacello
 ]
 
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testOpeningTheReleaserOfAProjectNotFoundOpensNothing [
+
+	self useBaseline: 'spec baseline: ''NoSuchProject'' with: [ spec repository: ''github://o/nosuchproject/src'' ]'.
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	self assert: (self openReleaserOf: 'NoSuchProject') isNil
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testOpeningTheReleaserOfAProjectReleasesTheBaselineOfItsClone [
+
+	| release |
+	self recordClapClone.
+	release := self openReleaserOf: 'Clap'.
+	self assert: release model root name equals: 'Clap'.
+	self assert: release model root projectUrl equals: 'github://o/clap'.
+	self assert: release model document baselineClassName equals: 'BaselineOfClap'
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testOpeningTheReleaserOfAProjectWithoutCloneReleasesItsBaselineInTheImage [
+
+	| release |
+	self useBaseline: 'spec baseline: ''Metacello'' with: [ spec repository: ''github://o/metacello:v1.0.0/src'' ]'.
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	release := self openReleaserOf: 'Metacello'.
+	self assert: release model document origin baselineClass identicalTo: BaselineOfMetacello
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
 
@@ -254,6 +413,49 @@ StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
 			equals:
 			'not ready: no Iceberg repository of this image holds BaselineOfProbe: a release needs the clone of its repository to fetch, commit, tag and push. Clone its repository in Iceberg, or add the clone you have.' ]
 		ensure: [ release withWindowDo: [ :window | window close ] ]
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testReleasingUnsavedChangesAsksWhetherToSaveThem [
+
+	| asked |
+	self useDocumentOnFile.
+	self changeClap.
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	asked := false.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			asked := asked or: [ dialog presenter isKindOf: SpConfirmDialog ].
+			dialog close ]
+		during: [ presenter openRelease window close ].
+	self assert: asked
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testReleasingWithoutSavingReleasesTheBaselineAsSaved [
+
+	| release |
+	self useDocumentOnFile.
+	self changeClap.
+	release := self releaseAnswering: false.
+	self assert: presenter model hasUnsavedChanges.
+	self
+		assert: (release model document sourceOf: presenter model baselineSelector)
+		equals: (presenter model savedDocument sourceOf: presenter model baselineSelector)
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testReleasingWithoutUnsavedChangesAsksNothing [
+
+	| asked |
+	presenter repositoryAccess: BslRecordedRepositoryAccess new.
+	asked := false.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			asked := true.
+			dialog close ]
+		during: [ presenter openRelease window close ].
+	self deny: asked
 ]
 
 { #category : 'tests - saving' }
@@ -272,6 +474,17 @@ StBaselinerPresenterTest >> testSavingABaselineWithoutErrorsDoesNotWarn [
 	self deny: (self saveAndCancel descriptionLabel label includesSubstring: 'error')
 ]
 
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testSavingBeforeReleasingSavesTheChanges [
+
+	| release |
+	self useDocumentOnFile.
+	self changeClap.
+	release := self releaseAnswering: true.
+	self deny: presenter model hasUnsavedChanges.
+	self assert: release model document identicalTo: presenter model
+]
+
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
 
@@ -280,6 +493,20 @@ StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
 	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter saveDocument ].
 	self assert: presenter model hasUnsavedChanges.
 	self assert: presenter undoButton isEnabled
+]
+
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testSavingRemovesTheMarks [
+
+	self useDocumentOnFile.
+	self changeClap.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog beOk.
+			dialog close ]
+		during: [ presenter saveDocument ].
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.1.0)'.
+	self deny: (presenter windowTitle endsWith: '*')
 ]
 
 { #category : 'tests - saving' }
@@ -430,6 +657,23 @@ StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
 		equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
 ]
 
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testTheMenuOfAPackageDoesNotOpenAReleaser [
+
+	self selectElement: 'Core'.
+	self deny:
+		((presenter elementMenu menuGroups flatCollect: [ :each | each menuItems ]) anySatisfy: [ :each | each name = 'Open Releaser' ])
+]
+
+{ #category : 'tests - release' }
+StBaselinerPresenterTest >> testTheMenuOfAProjectOpensItsReleaser [
+
+	self selectElement: 'Clap'.
+	self
+		assert: (presenter elementMenu menuGroups last menuItems collect: [ :each | each name ] as: Array)
+		equals: #( 'Open Releaser' )
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testThePreviewAppliesTheTransformationWhenAccepted [
 
@@ -449,6 +693,15 @@ StBaselinerPresenterTest >> testTheProfilesAreThoseOfTheDocument [
 
 	self assert: presenter profileList items asArray equals: presenter model profiles asArray.
 	self assert: presenter profileList selectedItem equals: BslProfile current
+]
+
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testTheSaveButtonComesJustAfterTheCheckBox [
+
+	| row |
+	row := presenter layout children first.
+	self assert: (row children after: presenter codeCheckBox) identicalTo: presenter editToolbar.
+	self assert: presenter editToolbar leftItems first identicalTo: presenter saveButton
 ]
 
 { #category : 'tests - saving' }
@@ -512,10 +765,34 @@ StBaselinerPresenterTest >> testTheSummarySaysTheLevel [
 	self assert: (presenter summaryLabel label endsWith: '(level 2: the baseline and the code)')
 ]
 
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testTheTitleMarksUnsavedChanges [
+
+	self changeClap.
+	self assert: (presenter windowTitle endsWith: ' *')
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheTitleNamesTheBaseline [
 
 	self assert: (presenter windowTitle includesSubstring: 'BaselineOfProbe')
+]
+
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testTheTitleOfTheOpenWindowMarksUnsavedChanges [
+
+	| window |
+	window := presenter open.
+	[
+		self changeClap.
+		self assert: window title equals: presenter windowTitle ] ensure: [ window close ]
+]
+
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testTheTreeShowsTheColorsOfTheElements [
+
+	self changeClap.
+	self assert: (presenter elementTree displayColor value: (self elementNamed: 'Clap')) equals: presenter changedColor
 ]
 
 { #category : 'tests' }
@@ -545,6 +822,13 @@ StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 	self assert: (self findingKinds includes: #undeclaredName)
 ]
 
+{ #category : 'tests - unsaved changes' }
+StBaselinerPresenterTest >> testWithoutChangeNothingIsMarked [
+
+	self deny: (presenter windowTitle endsWith: '*').
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
 { #category : 'tests - selection' }
 StBaselinerPresenterTest >> testWithoutProjectTheFirstPackageIsSelected [
 
@@ -552,6 +836,13 @@ StBaselinerPresenterTest >> testWithoutProjectTheFirstPackageIsSelected [
 		             newApplication: SpApplication new
 		             model: (self documentWithBaseline: 'spec package: ''Core''. spec package: ''UI''').
 	self assert: presenter elementTree selectedItem name equals: 'Core'
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useBaseline: aString [
+	"Look at a baseline declaring aString instead of the default declarations"
+
+	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentWithBaseline: aString)
 ]
 
 { #category : 'helpers' }
