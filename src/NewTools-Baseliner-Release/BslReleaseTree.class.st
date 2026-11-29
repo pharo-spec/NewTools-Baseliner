@@ -223,6 +223,13 @@ BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
 				aNode addChild: child ] ]
 ]
 
+{ #category : 'accessing' }
+BslReleaseTree >> baselineClassOf: aNode [
+	"The BaselineOf class of the project of aNode loaded in the image, to browse its code; nil when it is not loaded"
+
+	^ self class environment classNamed: (self baselineNameOf: aNode)
+]
+
 { #category : 'private - building' }
 BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 	"Declaration check 1 of the class comment: aDocument declares aNode only with spec baseline: 'X' with: [ ... ], the form a release can edit (not project:with:, nor baseline: alone). Answer those declarations, or nil when aNode is not supported"
@@ -240,6 +247,17 @@ BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 							   aDocument baselineClassName.
 							   aNode name }) ].
 	^ declarations
+]
+
+{ #category : 'accessing' }
+BslReleaseTree >> baselineDocumentOf: aNode [
+	"The baseline of the project of aNode, to read and change it: the document released for the root, the baseline at the head of its clone for a dependency; nil when its repository is not understood or holds no baseline"
+
+	aNode == root ifTrue: [ ^ document ].
+	^ aNode projectUrl ifNotNil: [ :url |
+		  [ access baselineDocumentNamed: aNode name of: url ]
+			  on: NotFound
+			  do: [ nil ] ]
 ]
 
 { #category : 'private - evaluating' }

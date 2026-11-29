@@ -98,6 +98,13 @@ StBaselinerReleasePresenter class >> openOnClass: aBaselineClass [
 	^ self openOn: (BslBaselineDocument onClass: aBaselineClass) access: BslIcebergRepositoryAccess new
 ]
 
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> browseBaselineOf: aNode [
+	"Open a code browser on the BaselineOf class of the project of aNode and answer it; nil when the class is not loaded in the image"
+
+	^ (self model baselineClassOf: aNode) ifNotNil: [ :baselineClass | Smalltalk tools browser openOnClass: baselineClass ]
+]
+
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> commitCountOf: aNode [
 	"Counted from the latest version tag only: without one, the commits are not counted"
@@ -114,7 +121,9 @@ StBaselinerReleasePresenter >> commitList [
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> connectPresenters [
 
-	projectTree whenSelectedItemChangedDo: [ :node | self showNode: node ].
+	projectTree
+		whenSelectedItemChangedDo: [ :node | self showNode: node ];
+		contextMenu: [ self projectMenu ].
 	tagInput whenTextChangedDo: [ :text | self tagTyped: text ].
 	proposalButtons do: [ :each | each action: [ tagInput text: (each propertyAt: #tag) ] ]
 ]
@@ -174,6 +183,20 @@ StBaselinerReleasePresenter >> deselectForRelease: aNode [
 StBaselinerReleasePresenter >> detailsText [
 
 	^ detailsText
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> editBaselineOf: aNode [
+	"Open the Baseliner on the baseline of the project of aNode and answer it; tell the user and answer nil when it cannot be found"
+
+	^ (self model baselineDocumentOf: aNode)
+		  ifNil: [
+			  self inform: 'No baseline found for ' , aNode name.
+			  nil ]
+		  ifNotNil: [ :document |
+			  (StBaselinerPresenter newApplication: self application model: document)
+				  open;
+				  yourself ]
 ]
 
 { #category : 'private - showing' }
@@ -341,6 +364,31 @@ StBaselinerReleasePresenter >> pathOf: aNode [
 StBaselinerReleasePresenter >> planButton [
 
 	^ planButton
+]
+
+{ #category : 'private - menus' }
+StBaselinerReleasePresenter >> projectMenu [
+	"A menu with the actions on the selected project of the tree: browse the code of its baseline (when loaded in the image), or edit it in the Baseliner"
+
+	| menu node |
+	menu := self newMenu.
+	node := projectTree selectedItem ifNil: [ ^ menu ].
+	menu addGroup: [ :group |
+		group
+			addItem: [ :item |
+				item
+					name: 'Browse baseline';
+					icon: (self iconNamed: #nautilus);
+					help: 'Open a code browser on the BaselineOf class of the selected project, when it is loaded in the image';
+					enabled: (self model baselineClassOf: node) isNotNil;
+					action: [ self browseBaselineOf: node ] ];
+			addItem: [ :item |
+				item
+					name: 'Edit baseline';
+					icon: (self iconNamed: #edit);
+					help: 'Open the Baseliner on the baseline of the selected project';
+					action: [ self editBaselineOf: node ] ] ].
+	^ menu
 ]
 
 { #category : 'accessing' }

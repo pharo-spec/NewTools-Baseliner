@@ -38,6 +38,48 @@ BslReleaseTreeTest >> testAProjectNoLongerSelectableIsDeselected [
 	self deny: (tree isSelected: (tree nodeNamed: 'Clap'))
 ]
 
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineClassOfAProjectLoadedInTheImage [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineClassOf: (BslReleaseNode named: 'Metacello')) identicalTo: BaselineOfMetacello
+]
+
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineClassOfAProjectNotLoadedIsNil [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineClassOf: tree root) isNil
+]
+
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineDocumentOfADependencyIsReadFromItsRepository [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineDocumentOf: (tree nodeNamed: 'Clap')) baselineClassName equals: 'BaselineOfClap'
+]
+
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineDocumentOfADependencyNotFoundIsNil [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineDocumentOf: (tree nodeNamed: 'Shapes')) isNil
+]
+
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineDocumentOfADependencyWithoutRepositoryIsNil [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineDocumentOf: (BslReleaseNode named: 'Unknown')) isNil
+]
+
+{ #category : 'tests - baselines' }
+BslReleaseTreeTest >> testBaselineDocumentOfTheRootIsTheDocumentReleased [
+
+	tree := BslReleaseTree instanceRecorded.
+	self assert: (tree baselineDocumentOf: tree root) identicalTo: tree document
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testBuildAgainReadsTheRepositoriesAgain [
 

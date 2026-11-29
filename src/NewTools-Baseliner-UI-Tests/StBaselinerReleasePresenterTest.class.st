@@ -54,6 +54,28 @@ StBaselinerReleasePresenterTest >> testARefusedTagIsExplainedAndNotTaken [
 	self assert: (tree tagOf: self clap) equals: 'v1.0.1'
 ]
 
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testBrowsingIsDisabledForAProjectNotLoaded [
+
+	presenter projectTree selectPath: #( 1 ).
+	self deny: presenter projectMenu menuGroups first menuItems first isEnabled
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testBrowsingIsEnabledForAProjectLoaded [
+
+	self selectClap.
+	self assert: presenter projectMenu menuGroups first menuItems first isEnabled
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testBrowsingTheBaselineOfAProjectOpensACodeBrowserOnIt [
+
+	| browser |
+	browser := presenter browseBaselineOf: self clap.
+	[ self assert: browser classSelection lastSelectedItem actualObject identicalTo: BaselineOfClap ] ensure: [ browser close ]
+]
+
 { #category : 'tests - selection' }
 StBaselinerReleasePresenterTest >> testDeselectingAProject [
 
@@ -61,6 +83,22 @@ StBaselinerReleasePresenterTest >> testDeselectingAProject [
 	presenter deselectForRelease: self clap.
 	self deny: (tree isSelected: self clap).
 	self assert: (self textsOf: self clap) third equals: ''
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testEditingAProjectWithoutBaselineOpensNothing [
+
+	self assert: (presenter editBaselineOf: (tree nodeNamed: 'Shapes')) isNil
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testEditingTheBaselineOfAProjectOpensTheBaselinerOnIt [
+
+	| baseliner |
+	baseliner := presenter editBaselineOf: self clap.
+	[
+		self assert: (baseliner isKindOf: StBaselinerPresenter).
+		self assert: baseliner model baselineClassName equals: 'BaselineOfClap' ] ensure: [ baseliner window close ]
 ]
 
 { #category : 'tests' }
@@ -251,6 +289,21 @@ StBaselinerReleasePresenterTest >> testTheColumnsShowTheTexts [
 	self
 		assert: ((presenter projectTree columns allButFirst: 2) collect: [ :each | each title ] as: Array)
 		equals: (presenter textColumns collect: [ :each | each key key ] as: Array)
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testTheMenuOfAProjectBrowsesAndEditsItsBaseline [
+
+	self selectClap.
+	self
+		assert: (presenter projectMenu menuGroups first menuItems collect: [ :each | each name ] as: Array)
+		equals: #( 'Browse baseline' 'Edit baseline' )
+]
+
+{ #category : 'tests - baselines' }
+StBaselinerReleasePresenterTest >> testTheMenuWithoutProjectIsEmpty [
+
+	self assert: presenter projectMenu menuGroups isEmpty
 ]
 
 { #category : 'tests - plan' }
