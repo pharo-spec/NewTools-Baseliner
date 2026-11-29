@@ -164,6 +164,21 @@ BslIcebergRepositoryAccessTest >> testBaselineCheckedOut [
 	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
 ]
 
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testBaselineDocumentIsTheTonelFileOfTheClone [
+
+	| document |
+	self commitClapBaselineDeclaring: '' message: 'Add the baseline'.
+	document := access baselineDocumentNamed: 'Clap' of: self clap.
+	self assert: document origin file equals: repository location / 'src' / 'BaselineOfClap' / 'BaselineOfClap.class.st'
+]
+
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testBaselineDocumentOfAProjectWithoutBaselineIsNil [
+
+	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) isNil
+]
+
 { #category : 'tests' }
 BslIcebergRepositoryAccessTest >> testBaselineMissingAtTagIsNil [
 
@@ -182,6 +197,30 @@ BslIcebergRepositoryAccessTest >> testBranchOfDetachedHead [
 
 	(repository tagNamed: 'v1.0.0') commit checkoutWithStrategy: IceCheckoutDoNotLoadPackages new.
 	self assert: (access branchOf: self clap) isNil
+]
+
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testCommitCommitsTheSavedBaseline [
+
+	| document |
+	self
+		commitClapBaselineDeclaring:
+		'spec baseline: ''Commander'' with: [ spec repository: ''github://pharo-contributions/Commander:v2.0.0/src'' ]'
+		message: 'Add the baseline'.
+	document := access baselineDocumentNamed: 'Clap' of: self clap.
+	document apply: (BslSetProjectRepository project: 'Commander' repository: 'github://pharo-contributions/Commander:v2.0.1/src').
+	document save.
+	access commit: self clap baselineNamed: 'Clap' message: 'Pin Commander to v2.0.1'.
+	self assert: (access commitsOf: self clap since: 'v1.0.0') first equals: 'Pin Commander to v2.0.1'.
+	self assert:
+		(((access baselineNamed: 'Clap' of: self clap) detect: [ :each | each isMethodDefinition ]) source includesSubstring:
+			 'Commander:v2.0.1')
+]
+
+{ #category : 'tests - writing errors' }
+BslIcebergRepositoryAccessTest >> testCommitWithoutBaselineRaisesError [
+
+	self should: [ access commit: self clap baselineNamed: 'Clap' message: 'Pin' ] raise: Error
 ]
 
 { #category : 'tests' }
@@ -305,10 +344,44 @@ BslIcebergRepositoryAccessTest >> testProjectUrlOfBaselineWithoutOriginIsNil [
 	self assert: (access projectUrlOfBaseline: 'BaselineOfClap') isNil
 ]
 
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testPushPushesTheBranch [
+
+	self addRemote.
+	self push.
+	self commit: 'Fix the help' in: repository.
+	access push: self clap.
+	self deny: (access hasUnpushedCommits: self clap)
+]
+
 { #category : 'tests' }
 BslIcebergRepositoryAccessTest >> testPushRightsOutsideGitHubAreUnknown [
 
 	self assert: (access pushRightsOf: 'gitlab://pharo-contributions/Clap') equals: #unknown
+]
+
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testPushTagPushesTheTag [
+
+	self addRemote.
+	self push.
+	access tag: self clap as: 'v1.1.0'.
+	access pushTag: 'v1.1.0' of: self clap.
+	self assert: ((self cloneOfRemote tags collect: [ :each | each name ]) includes: 'v1.1.0')
+]
+
+{ #category : 'tests - writing' }
+BslIcebergRepositoryAccessTest >> testTagTagsTheHead [
+
+	access tag: self clap as: 'v1.1.0'.
+	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'.
+	self assert: (access commitsOf: self clap since: 'v1.1.0') isEmpty
+]
+
+{ #category : 'tests - writing errors' }
+BslIcebergRepositoryAccessTest >> testTagThatExistsRaisesError [
+
+	self should: [ access tag: self clap as: 'v1.0.0' ] raise: Error
 ]
 
 { #category : 'tests' }

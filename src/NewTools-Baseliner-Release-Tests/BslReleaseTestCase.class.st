@@ -5,7 +5,8 @@ Class {
 	#name : 'BslReleaseTestCase',
 	#superclass : 'TestCase',
 	#instVars : [
-		'access'
+		'access',
+		'tree'
 	],
 	#category : 'NewTools-Baseliner-Release-Tests',
 	#package : 'NewTools-Baseliner-Release-Tests'
@@ -39,6 +40,30 @@ BslReleaseTestCase >> clapNeedingRelease [
 ]
 
 { #category : 'helpers' }
+BslReleaseTestCase >> clapOnCommander [
+	"Root depends on Clap, which depends on Commander; both need a release"
+
+	self commanderNeedingRelease.
+	self
+		project: 'Clap'
+		commits: #( 'First' 'Fix the parser' 'Add an option' )
+		tags: { ('v1.0.0' -> 1) }
+		declaring: (self pin: 'Commander' at: 'v2.0.0').
+	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')
+]
+
+{ #category : 'helpers' }
+BslReleaseTestCase >> commanderNeedingRelease [
+	"Commander: one commit after v2.0.0, depending on nothing"
+
+	self
+		project: 'Commander'
+		commits: #( 'First' 'Fix the help' )
+		tags: { ('v2.0.0' -> 1) }
+		declaring: ''
+]
+
+{ #category : 'helpers' }
 BslReleaseTestCase >> pin: aProjectName at: aTagName [
 	"The declaration of a well-behaved dependency on aProjectName, pinned to aTagName"
 
@@ -60,6 +85,12 @@ BslReleaseTestCase >> project: aProjectName commits: subjectLines tags: tagIndex
 		access repository: url tag: each key at: each value.
 		access repository: url baseline: baseline at: each key ].
 	access repository: url baseline: baseline
+]
+
+{ #category : 'helpers' }
+BslReleaseTestCase >> release: aProjectName [
+
+	tree selectForRelease: (tree nodeNamed: aProjectName)
 ]
 
 { #category : 'helpers' }

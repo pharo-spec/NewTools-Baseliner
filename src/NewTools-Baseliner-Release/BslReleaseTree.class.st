@@ -1,7 +1,7 @@
 "
 I am the dependency tree of a project to release. From the baseline of a root project, I read every project it depends on, transitively, and I decide, for each one, whether it can be released now and, if not, why. I answer one `BslReleaseNode` per project, carrying its state and the reason. I also hold the choices of the user: which projects to release, and with which tag.
 
-I read and change nothing in the image: I only clone the dependencies missing on this machine and fetch every repository. Tagging, re-pinning and pushing come in later steps of the release plan.
+I read and change nothing in the image: I only clone the dependencies missing on this machine and fetch every repository. Tagging, re-pinning and pushing are made by the `BslReleaseRunner` of my plan (`runner`).
 
 ## Examples
 
@@ -82,7 +82,7 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready: no cl
 
 ## Usage
 
-`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; then `build` reads everything. Sent again, `build` fetches and reads the repositories again into new nodes (the Refresh button of the release window). `plan` answers the `BslReleasePlan` of the choices. The user's choices go through `selectForRelease:`, `deselectForRelease:` and `tag:as:` (with `proposedTagsOf:` and `refusalOf:for:`), each node being one of the current reading: after a selection, ask `nodeNamed:` for the new ones. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
+`StBaselinerReleasePresenter` shows me. I am created with `on:access:`, which asks the access for the clone holding the root, or `on:projectUrl:access:`; then `build` reads everything. Sent again, `build` fetches and reads the repositories again into new nodes (the Refresh button of the release window). `plan` answers the `BslReleasePlan` of the choices, and `runner` a `BslReleaseRunner` of that plan. The user's choices go through `selectForRelease:`, `deselectForRelease:` and `tag:as:` (with `proposedTagsOf:` and `refusalOf:for:`), each node being one of the current reading: after a selection, ask `nodeNamed:` for the new ones. `root`, `nodes` and `nodeNamed:` answer the result. Building talks to git and GitHub through the access, and may take a while.
 "
 Class {
 	#name : 'BslReleaseTree',
@@ -580,6 +580,13 @@ BslReleaseTree >> repositoryMessagesIn: declarations [
 BslReleaseTree >> root [
 
 	^ root
+]
+
+{ #category : 'tags' }
+BslReleaseTree >> runner [
+	"A BslReleaseRunner making the steps of my plan as it is now, through my access"
+
+	^ BslReleaseRunner plan: self plan access: access
 ]
 
 { #category : 'selecting' }

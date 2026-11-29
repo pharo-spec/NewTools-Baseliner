@@ -11,6 +11,8 @@ BslIcebergRepositoryAccess exampleNewToolsBaseliner
 
 - I find the clone of a project URL as Metacello's integration of Iceberg does (`IceProviderRepositoryType>>guessRegisteredRepository`): the valid repository named as the project. A clone found by Metacello is the one I answer about, and `clone:` goes through the same integration (`IceMetacelloRepositoryType>>mcRepository`), so the clone is made and registered as Metacello makes it.
 - `repositories:` replaces Iceberg's registry by other repositories, so that I can answer about repositories that are not registered, without changing the registry.
+- A release writes the baseline in its Tonel file, in the working tree of the clone, and commits that file alone, with libgit (`IceRepository>>commitIndexWithMessage:andParents:`), not through the working copy of the image: it works the same whether the baseline is loaded in the image or not, and commits nothing else. When the image works on the head, its working copy then moves to the new commit and a baseline loaded is loaded again from it, so that Iceberg shows nothing to commit.
+- `pushTag:of:` pushes the one tag: pushing a branch with Iceberg pushes every local tag.
 - Changes not committed are those of the code loaded in the image (`IceRepository>>isModified`): it is what a commit made from the image would contain.
 
 ## Usage
@@ -56,6 +58,24 @@ BslIcebergRepositoryAccess class >> exampleNewToolsBaseliner [
 	^ facts inspect
 ]
 
+{ #category : 'writing' }
+BslIcebergRepositoryAccess >> baselineDocumentNamed: aProjectName of: aProjectUrl [
+	"The Tonel file of the baseline in the working tree of the clone, saved there and committed from there (commit:baselineNamed:message:), whether the baseline is loaded in the image or not"
+
+	| file |
+	file := self baselineFileNamed: aProjectName in: (self repositoryAt: aProjectUrl).
+	file exists ifFalse: [ ^ nil ].
+	^ BslBaselineDocument onTonelFile: file
+]
+
+{ #category : 'private - writing' }
+BslIcebergRepositoryAccess >> baselineFileNamed: aProjectName in: anIceRepository [
+
+	| className |
+	className := 'BaselineOf' , aProjectName.
+	^ (anIceRepository location resolvePath: anIceRepository subdirectoryPath) / className / (className , '.class.st')
+]
+
 { #category : 'private' }
 BslIcebergRepositoryAccess >> baselineNamed: aProjectName in: aRepository at: aCommit [
 	"Read from aCommit as IceMetacelloRepositoryAdapter>>baselineOf:atVersion: reads it: nothing is checked out nor loaded"
@@ -99,6 +119,25 @@ BslIcebergRepositoryAccess >> clone: aProjectUrl [
 
 	(self isCloned: aProjectUrl) ifTrue: [ ^ self ].
 	(IceMetacelloRepositoryType for: aProjectUrl) mcRepository
+]
+
+{ #category : 'writing' }
+BslIcebergRepositoryAccess >> commit: aProjectUrl baselineNamed: aProjectName message: aString [
+	"Commit the Tonel file of the baseline as it is on disk, alone. When the image works on the head, its working copy moves to the new commit, and a baseline loaded is loaded again from it, so that Iceberg shows nothing to commit"
+
+	| iceRepository file previousHead newCommit |
+	iceRepository := self repositoryAt: aProjectUrl.
+	file := self baselineFileNamed: aProjectName in: iceRepository.
+	file exists ifFalse: [ self error: ('{1} is not found' format: { file fullName }) ].
+	iceRepository head validateIsBranch.
+	previousHead := iceRepository headCommit.
+	iceRepository addFileToIndex: (file relativeTo: iceRepository location) pathString.
+	newCommit := iceRepository commitIndexWithMessage: aString andParents: { previousHead }.
+	self
+		workingCopyOf: iceRepository
+		moves: previousHead
+		to: newCommit
+		reloading: 'BaselineOf' , aProjectName
 ]
 
 { #category : 'accessing' }
@@ -202,6 +241,14 @@ BslIcebergRepositoryAccess >> projectUrlOfBaseline: aBaselineClassName [
 			  remote projectName } ]
 ]
 
+{ #category : 'writing' }
+BslIcebergRepositoryAccess >> push: aProjectUrl [
+
+	| iceRepository |
+	iceRepository := self repositoryAt: aProjectUrl.
+	iceRepository branch pushTo: iceRepository origin
+]
+
 { #category : 'accessing' }
 BslIcebergRepositoryAccess >> pushRightsOf: aProjectUrl [
 	"Asked to GitHub with the credentials of Iceberg. Unknown for the other hosts, without credentials or with credentials GitHub refuses, or when GitHub does not answer"
@@ -216,6 +263,21 @@ BslIcebergRepositoryAccess >> pushRightsOf: aProjectUrl [
 			  ifFalse: [ #denied ] ]
 		  on: Error
 		  do: [ #unknown ]
+]
+
+{ #category : 'writing' }
+BslIcebergRepositoryAccess >> pushTag: aTagName of: aProjectUrl [
+	"Push only the tag aTagName: pushing the branch pushes every tag"
+
+	| iceRepository remote |
+	iceRepository := self repositoryAt: aProjectUrl.
+	remote := iceRepository origin.
+	iceRepository handleLibgitError: [
+		iceRepository branch
+			pushTag: (IceTag named: aTagName inRepository: iceRepository)
+			toRemote: remote
+			gitRemote: (LGitRemote of: iceRepository repositoryHandle named: remote name) lookup
+			progress: IcePushTransferProgress new ]
 ]
 
 { #category : 'accessing' }
@@ -262,6 +324,12 @@ BslIcebergRepositoryAccess >> subjectOf: aCommitMessage [
 	^ aCommitMessage lines ifEmpty: [ '' ] ifNotEmpty: [ :lines | lines first ]
 ]
 
+{ #category : 'writing' }
+BslIcebergRepositoryAccess >> tag: aProjectUrl as: aTagName [
+
+	(self repositoryAt: aProjectUrl) headCommit createTag: aTagName
+]
+
 { #category : 'private' }
 BslIcebergRepositoryAccess >> tagNamed: aTagName in: aRepository of: aProjectUrl [
 
@@ -272,4 +340,15 @@ BslIcebergRepositoryAccess >> tagNamed: aTagName in: aRepository of: aProjectUrl
 BslIcebergRepositoryAccess >> tagsOf: aProjectUrl [
 
 	^ (self repositoryAt: aProjectUrl) tags
+]
+
+{ #category : 'private - writing' }
+BslIcebergRepositoryAccess >> workingCopyOf: anIceRepository moves: aCommit to: aNewCommit reloading: aPackageName [
+
+	| workingCopy |
+	workingCopy := anIceRepository workingCopy.
+	workingCopy referenceCommit = aCommit ifFalse: [ ^ self ].
+	workingCopy adoptCommit: aNewCommit.
+	((workingCopy includesPackageNamed: aPackageName) and: [ (workingCopy packageNamed: aPackageName) isLoaded ]) ifTrue: [
+		workingCopy loadPackageNamed: aPackageName fromCommit: aNewCommit ]
 ]

@@ -79,6 +79,49 @@ StBaselinerReleasePresenterTest >> testRefreshReadsTheRepositoriesAgain [
 	self assert: presenter projectTree roots asArray equals: { tree root }
 ]
 
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testReleaseAsksBeforeRunning [
+
+	presenter selectForRelease: self clap.
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter releaseSelection ].
+	self assert: tree access actions isEmpty
+]
+
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testReleaseShowsWhatWasDone [
+
+	| shown |
+	presenter selectForRelease: self clap.
+	shown := OrderedCollection new.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			shown add: dialog title.
+			dialog
+				beOk;
+				close ]
+		during: [ presenter releaseSelection ].
+	self assert: shown asArray equals: #( 'Release of Root' 'Release of Root: done' )
+]
+
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testRunReleaseMakesThePlan [
+
+	presenter selectForRelease: self clap.
+	presenter runRelease.
+	self
+		assert: tree access actions asArray
+		equals: #( 'tag Clap v1.0.1' 'push the tag v1.0.1 of Clap' 'save BaselineOfRoot of Root' 'commit Root "Pin Clap to v1.0.1"' )
+]
+
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testRunReleaseReadsTheTreeAgain [
+
+	presenter selectForRelease: self clap.
+	presenter runRelease.
+	self assert: self clap latestTag name equals: 'v1.0.1'.
+	self deny: presenter releaseButton isEnabled
+]
+
 { #category : 'tests - selection' }
 StBaselinerReleasePresenterTest >> testSelectingAProjectInTheOpenWindowShowsIt [
 	"Expanding the rows of the tree read again selects rows in Morphic: the selection is still the one of the user"
@@ -205,6 +248,19 @@ StBaselinerReleasePresenterTest >> testTheProposalsNameTheirTags [
 	self
 		assert: (presenter proposalButtons collect: [ :each | each label ] as: Array)
 		equals: #( 'Patch v1.0.1' 'Minor v1.1.0' 'Major v2.0.0' )
+]
+
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testTheReleaseButtonIsDisabledWithoutSelection [
+
+	self deny: presenter releaseButton isEnabled
+]
+
+{ #category : 'tests - release' }
+StBaselinerReleasePresenterTest >> testTheReleaseButtonIsEnabledOnceAProjectIsSelected [
+
+	presenter selectForRelease: self clap.
+	self assert: presenter releaseButton isEnabled
 ]
 
 { #category : 'tests' }

@@ -1,5 +1,5 @@
 "
-I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, I find which clone holds a baseline (`projectUrlOfBaseline:`, the repository of the root of a release), and I clone and fetch it.
+I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, I find which clone holds a baseline (`projectUrlOfBaseline:`, the repository of the root of a release), and I clone and fetch it. For a release I write to it: I answer its baseline at its head as a document that saves where the next commit takes it (`baselineDocumentNamed:of:`), commit that baseline (`commit:baselineNamed:message:`), push its branch (`push:`), tag its head (`tag:as:`) and push a tag (`pushTag:of:`); each signals an error when it fails.
 
 A repository is named by its project URL, `type://owner/name` (for example `github://pharo-spec/NewTools-Baseliner`): the repository description of a baseline without its version and path.
 
@@ -44,6 +44,13 @@ BslRepositoryAccess class >> exampleRecordedFacts [
 		  (#pushRights -> (access pushRightsOf: url)) } asOrderedDictionary inspect
 ]
 
+{ #category : 'writing' }
+BslRepositoryAccess >> baselineDocumentNamed: aProjectName of: aProjectUrl [
+	"A BslBaselineDocument on BaselineOf<aProjectName> at the head of the clone of aProjectUrl, saving where the next commit takes it; nil when there is none"
+
+	^ self subclassResponsibility
+]
+
 { #category : 'accessing' }
 BslRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
 	"The Monticello definitions of BaselineOf<aProjectName> at the checked-out head of the clone of aProjectUrl (what a release would release), nil when it has none there"
@@ -68,6 +75,13 @@ BslRepositoryAccess >> branchOf: aProjectUrl [
 { #category : 'operations' }
 BslRepositoryAccess >> clone: aProjectUrl [
 	"Clone aProjectUrl as Metacello would, unless this machine already has a clone"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'writing' }
+BslRepositoryAccess >> commit: aProjectUrl baselineNamed: aProjectName message: aString [
+	"Commit the saved baseline BaselineOf<aProjectName> in the clone of aProjectUrl, with aString as message"
 
 	^ self subclassResponsibility
 ]
@@ -130,9 +144,23 @@ BslRepositoryAccess >> projectUrlOfBaseline: aBaselineClassName [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'writing' }
+BslRepositoryAccess >> push: aProjectUrl [
+	"Push the checked-out branch of the clone of aProjectUrl to its remote"
+
+	^ self subclassResponsibility
+]
+
 { #category : 'accessing' }
 BslRepositoryAccess >> pushRightsOf: aProjectUrl [
 	"Whether the user may push to aProjectUrl: #granted, #denied, or #unknown when the host cannot tell"
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'writing' }
+BslRepositoryAccess >> pushTag: aTagName of: aProjectUrl [
+	"Push the tag aTagName of the clone of aProjectUrl to its remote"
 
 	^ self subclassResponsibility
 ]
@@ -141,6 +169,13 @@ BslRepositoryAccess >> pushRightsOf: aProjectUrl [
 BslRepositoryAccess >> repositoryNotFound: aProjectUrl [
 
 	^ NotFound signalFor: aProjectUrl
+]
+
+{ #category : 'writing' }
+BslRepositoryAccess >> tag: aProjectUrl as: aTagName [
+	"Tag the checked-out commit of the clone of aProjectUrl; an error when the tag exists"
+
+	^ self subclassResponsibility
 ]
 
 { #category : 'accessing' }

@@ -39,6 +39,12 @@ BslTagStep >> description [
 	^ 'tag ' , tagName
 ]
 
+{ #category : 'running' }
+BslTagStep >> runWith: aReleaseRunner [
+
+	aReleaseRunner access tag: projectUrl as: tagName
+]
+
 { #category : 'initialization' }
 BslTagStep >> setTagName: aString [
 

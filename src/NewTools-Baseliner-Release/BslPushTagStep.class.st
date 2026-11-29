@@ -19,3 +19,9 @@ BslPushTagStep >> description [
 
 	^ 'push the tag ' , tagName
 ]
+
+{ #category : 'running' }
+BslPushTagStep >> runWith: aReleaseRunner [
+
+	aReleaseRunner access pushTag: tagName of: projectUrl
+]

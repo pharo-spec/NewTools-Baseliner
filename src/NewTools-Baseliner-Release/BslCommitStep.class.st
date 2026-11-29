@@ -45,6 +45,12 @@ BslCommitStep >> message [
 	^ message
 ]
 
+{ #category : 'running' }
+BslCommitStep >> runWith: aReleaseRunner [
+
+	aReleaseRunner access commit: projectUrl baselineNamed: projectName message: message
+]
+
 { #category : 'initialization' }
 BslCommitStep >> setMessage: aString [
 

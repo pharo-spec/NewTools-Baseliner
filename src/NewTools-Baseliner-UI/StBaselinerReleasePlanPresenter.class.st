@@ -1,5 +1,5 @@
 "
-I show a `BslReleasePlan`: its numbered steps under the project they change, then its notes.
+I show a `BslReleasePlan`: its numbered steps under the project they change, then its notes. I also show the report of a run, a `BslReleaseRunner`: I show the `text` of my model.
 
 ## Examples
 
@@ -9,7 +9,7 @@ StBaselinerReleasePlanPresenter exampleRecorded
 
 ## Usage
 
-Opened by the ""Plan..."" button of `StBaselinerReleasePresenter` (`showPlan`), in a modal window, on the plan of the projects selected. I do not change: a new plan needs a new window.
+Opened by the ""Plan..."" button of `StBaselinerReleasePresenter` (`showPlan`), in a modal window, on the plan of the projects selected; by ""Release..."" (`releaseSelection`), on the plan to accept, then on the runner to show what was done (`showReport:`). I do not change: a new plan needs a new window.
 "
 Class {
 	#name : 'StBaselinerReleasePlanPresenter',

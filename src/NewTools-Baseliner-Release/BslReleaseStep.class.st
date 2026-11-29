@@ -20,7 +20,7 @@ BslReleaseStep exampleSteps
 
 ## Usage
 
-Created by `BslReleasePlan` from the nodes of a `BslReleaseTree` (`project:` and the creation methods of my subclasses), and immutable afterwards. Nothing uses my subclasses but the plan, and the runner to come.
+Created by `BslReleasePlan` from the nodes of a `BslReleaseTree` (`project:` and the creation methods of my subclasses), and immutable afterwards. `BslReleaseRunner>>run` sends `runWith:` to each step, which makes its change through the access of the runner.
 "
 Class {
 	#name : 'BslReleaseStep',
@@ -80,6 +80,13 @@ BslReleaseStep >> projectUrl [
 	"github://owner/name, the repository I change"
 
 	^ projectUrl
+]
+
+{ #category : 'running' }
+BslReleaseStep >> runWith: aReleaseRunner [
+	"Make my change through the repository access of aReleaseRunner; signal an error when it cannot be made"
+
+	^ self subclassResponsibility
 ]
 
 { #category : 'initialization' }

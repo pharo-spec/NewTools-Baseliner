@@ -11,6 +11,13 @@ Class {
 	#package : 'NewTools-Baseliner-Release-Tests'
 }
 
+{ #category : 'helpers' }
+BslRecordedRepositoryAccessTest >> baselineSourceIn: definitions [
+	"The source of the baseline: method among the Monticello definitions of a baseline"
+
+	^ (definitions detect: [ :each | each isMethodDefinition and: [ each selector = #baseline: ] ]) source
+]
+
 { #category : 'running' }
 BslRecordedRepositoryAccessTest >> clap [
 
@@ -64,6 +71,25 @@ BslRecordedRepositoryAccessTest >> testBaselineCheckedOut [
 	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
 ]
 
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testBaselineDocumentIsSavedAtTheHead [
+
+	| document |
+	access repository: self clap baseline: (self clapBaselineDeclaring:
+		 'spec baseline: ''Commander'' with: [ spec repository: ''github://pharo-contributions/Commander:v2.0.0/src'' ]').
+	document := access baselineDocumentNamed: 'Clap' of: self clap.
+	document apply: (BslSetProjectRepository project: 'Commander' repository: 'github://pharo-contributions/Commander:v2.0.1/src').
+	document save.
+	self assert: ((self baselineSourceIn: (access baselineNamed: 'Clap' of: self clap)) includesSubstring: 'Commander:v2.0.1').
+	self assert: access actions asArray equals: #( 'save BaselineOfClap of Clap' )
+]
+
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testBaselineDocumentOfAProjectWithoutBaselineIsNil [
+
+	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) isNil
+]
+
 { #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testBaselineNotRecordedIsNil [
 
@@ -105,6 +131,15 @@ BslRecordedRepositoryAccessTest >> testCloneOfClonedClonesNothing [
 
 	access clone: self clap.
 	self assert: access clones isEmpty
+]
+
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testCommitAddsACommitNotPushed [
+
+	access commit: self clap baselineNamed: 'Clap' message: 'Pin Commander to v2.0.1'.
+	self assert: (access commitsOf: self clap since: 'v1.1.0') first equals: 'Pin Commander to v2.0.1'.
+	self assert: (access hasUnpushedCommits: self clap).
+	self assert: access actions asArray equals: #( 'commit Clap "Pin Commander to v2.0.1"' )
 ]
 
 { #category : 'tests' }
@@ -192,6 +227,15 @@ BslRecordedRepositoryAccessTest >> testProjectUrlOfBaselineNotRecordedIsNil [
 	self assert: (access projectUrlOfBaseline: 'BaselineOfCommander') isNil
 ]
 
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testPushPushesTheCommits [
+
+	access commit: self clap baselineNamed: 'Clap' message: 'Pin Commander to v2.0.1'.
+	access push: self clap.
+	self deny: (access hasUnpushedCommits: self clap).
+	self assert: access actions last equals: 'push Clap'
+]
+
 { #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testPushRights [
 
@@ -212,6 +256,21 @@ BslRecordedRepositoryAccessTest >> testPushRightsOfNotCloned [
 	self assert: (access pushRightsOf: self clap) equals: #granted
 ]
 
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testPushTag [
+
+	access tag: self clap as: 'v1.2.0'.
+	access pushTag: 'v1.2.0' of: self clap.
+	self assert: access actions last equals: 'push the tag v1.2.0 of Clap'
+]
+
+{ #category : 'tests - writing errors' }
+BslRecordedRepositoryAccessTest >> testRecordedFailureRaisesError [
+
+	access repository: self clap failOn: #push.
+	self should: [ access push: self clap ] raise: Error
+]
+
 { #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testStatesByDefault [
 
@@ -219,6 +278,21 @@ BslRecordedRepositoryAccessTest >> testStatesByDefault [
 	self deny: (access hasUncommittedChanges: self clap).
 	self deny: (access hasUnpushedCommits: self clap).
 	self deny: (access isBehind: self clap)
+]
+
+{ #category : 'tests - writing' }
+BslRecordedRepositoryAccessTest >> testTagTagsTheHead [
+
+	access tag: self clap as: 'v1.2.0'.
+	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.2.0'.
+	self assert: (access commitsOf: self clap since: 'v1.2.0') isEmpty.
+	self assert: access actions asArray equals: #( 'tag Clap v1.2.0' )
+]
+
+{ #category : 'tests - writing errors' }
+BslRecordedRepositoryAccessTest >> testTagThatExistsRaisesError [
+
+	self should: [ access tag: self clap as: 'v1.1.0' ] raise: Error
 ]
 
 { #category : 'tests' }

@@ -27,3 +27,9 @@ BslPushStep >> description [
 
 	^ 'push'
 ]
+
+{ #category : 'running' }
+BslPushStep >> runWith: aReleaseRunner [
+
+	aReleaseRunner access push: projectUrl
+]

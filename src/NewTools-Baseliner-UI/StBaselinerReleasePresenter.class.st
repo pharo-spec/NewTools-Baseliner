@@ -1,5 +1,5 @@
 "
-I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed: I only read (and fetch) the repositories. ""Plan..."" shows the plan of the release of the projects selected (`StBaselinerReleasePlanPresenter`). Running the release comes in the next step of the release plan.
+I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed until the user releases: ""Plan..."" shows the plan of the release of the projects selected (`StBaselinerReleasePlanPresenter`); ""Release..."" shows it again to be accepted, runs it (`BslReleaseRunner`), shows what was done, and reads the repositories again.
 
 My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, latest `vX.Y.Z` tag, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its latest tag (to choose its tag: is it a major?). When it is selected to be released, its tag can be typed, or chosen among three proposals (patch, minor, major); a refused tag is not taken, and the reason is shown under it.
 
@@ -41,7 +41,8 @@ Class {
 		'tagInput',
 		'proposalButtons',
 		'refusalLabel',
-		'planButton'
+		'planButton',
+		'releaseButton'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -204,6 +205,13 @@ StBaselinerReleasePresenter >> initializePresenters [
 		              action: [ self showPlan ];
 		              disable;
 		              yourself.
+	releaseButton := self newToolbarButton
+		                 label: 'Release...';
+		                 icon: (self iconNamed: #publish);
+		                 help: 'Show the plan, then, once accepted, make its tags, commits and pushes, stopping at the first that fails';
+		                 action: [ self releaseSelection ];
+		                 disable;
+		                 yourself.
 	toolbar := self newToolbar
 		           add: (self newToolbarButton
 			            label: 'Refresh';
@@ -212,6 +220,7 @@ StBaselinerReleasePresenter >> initializePresenters [
 			            action: [ self refresh ];
 			            yourself);
 		           add: planButton;
+		           add: releaseButton;
 		           yourself.
 	projectTree := self newProjectTree.
 	detailsText := self newText
@@ -254,7 +263,7 @@ StBaselinerReleasePresenter >> modelChanged [
 	"Workaround for a Spec bug: in Morphic, expanding a path selects it (SpMorphicTreeTableDataSource>>expandPath:)"
 	projectTree unselectAll.
 	self showNode: nil.
-	self updatePlanButton.
+	self updateButtons.
 	self withWindowDo: [ :window | window title: self windowTitle ]
 ]
 
@@ -345,6 +354,12 @@ StBaselinerReleasePresenter >> refusalLabel [
 	^ refusalLabel
 ]
 
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> releaseButton [
+
+	^ releaseButton
+]
+
 { #category : 'actions' }
 StBaselinerReleasePresenter >> releaseCheckBox: aCheckBox changedTo: aBoolean [
 	"The user checked or unchecked the box of a row. Binding a box to its project also sets it: nothing then changes"
@@ -355,6 +370,37 @@ StBaselinerReleasePresenter >> releaseCheckBox: aCheckBox changedTo: aBoolean [
 	aBoolean
 		ifTrue: [ self selectForRelease: node ]
 		ifFalse: [ self deselectForRelease: node ]
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> releaseSelection [
+	"Show the plan of the release; once the user accepts it, run it and show what was done"
+
+	| confirmation |
+	confirmation := (self instantiate: StBaselinerReleasePlanPresenter on: self model plan) asModalWindow
+		                title: 'Release of ' , self model root name;
+		                addButton: 'Cancel' do: [ :window | window close ];
+		                addDefaultButton: 'Release' do: [ :window |
+			                window
+				                beOk;
+				                close ];
+		                yourself.
+	confirmation open.
+	confirmation isOk ifFalse: [ ^ self ].
+	self showReport: self runRelease
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> runRelease [
+	"Make the steps of the plan, then read the tree again: what is released is no longer to release. Answer the BslReleaseRunner, which tells what was done"
+
+	| runner |
+	runner := self model runner.
+	[ :job |
+		job title: 'Releasing ' , self model root name.
+		runner run ] asJob run.
+	self refresh.
+	^ runner
 ]
 
 { #category : 'actions' }
@@ -401,6 +447,19 @@ StBaselinerReleasePresenter >> showProposal: aTagName on: aButton kind: aString 
 			 '{1} {2}' format: {
 				 aString.
 				 aTagName } ])
+]
+
+{ #category : 'private - showing' }
+StBaselinerReleasePresenter >> showReport: aReleaseRunner [
+
+	((self instantiate: StBaselinerReleasePlanPresenter on: aReleaseRunner) asModalWindow
+		 title: ('Release of {1}: {2}' format: {
+			  self model root name.
+			  (aReleaseRunner isSuccess
+				   ifTrue: [ 'done' ]
+				   ifFalse: [ 'failed' ]) });
+		 addButton: 'Close' do: [ :window | window close ];
+		 yourself) open
 ]
 
 { #category : 'private - showing' }
@@ -487,9 +546,12 @@ StBaselinerReleasePresenter >> treeChanged [
 ]
 
 { #category : 'private - showing' }
-StBaselinerReleasePresenter >> updatePlanButton [
+StBaselinerReleasePresenter >> updateButtons [
 
-	planButton enabled: self model plan steps isNotEmpty
+	| hasSteps |
+	hasSteps := self model plan steps isNotEmpty.
+	planButton enabled: hasSteps.
+	releaseButton enabled: hasSteps
 ]
 
 { #category : 'accessing' }
