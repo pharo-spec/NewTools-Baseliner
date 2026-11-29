@@ -299,14 +299,19 @@ dependency is pinned to a tag (never a branch), so a release is about a commit c
     2. pinned to a `vX.Y.Z` tag (not a branch, not a range);
     3. every version tag of its repository is `vX.Y.Z` (strict);
     4. its baseline reads without Baseliner errors (level 1).
-    Any other project is **not supported yet: <reason>** (e.g. "follows the default branch", "pinned to tag
-    release-3, not vX.Y.Z"), not selectable; its parents keep their pin.
+    Any other project is **not supported yet: <reason>**, not selectable; its parents keep their pin.
 11. **Children of a node**: a project being released contributes its baseline at the checked-out commit (what will
     be released); a project not released contributes its baseline at its pinned tag (what its parent loads).
     Selecting a project therefore reads the tree again, from the repositories as last fetched.
 12. **Node states**: up to date, needs release, not ready, behind, read only, has errors, not supported yet.
+13. **Reasons**: every state other than up to date and needs release comes with a reason written for the user: what
+    is wrong, why a release needs it, and what to change, naming the baseline to edit. E.g. "BaselineOfAIGraphAlgorithms
+    does not pin it to a version: its repository, github://pharo-ai/external-dependencies, names no tag, so Metacello
+    loads its default branch. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag
+    instead. In BaselineOfAIGraphAlgorithms, pin it to an existing tag: github://pharo-ai/external-dependencies:vX.Y.Z."
 
-The class comment of `BslReleaseTree` lists the 21 checks, their order, and the reason each one gives.
+The class comment of `BslReleaseTree` lists the 21 checks and their order; `BslReleaseTreeTest` gives the reason
+of each one.
 
 ### Code
 

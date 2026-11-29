@@ -45,7 +45,10 @@ BslReleaseTreeTest >> testBuildAgainReadsTheRepositoriesAgain [
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
 	access beDirty: (self urlOf: 'Clap').
 	tree build.
-	self assert: (tree nodeNamed: 'Clap') stateText equals: 'not ready: changes not committed in the image'
+	self
+		assert: (tree nodeNamed: 'Clap') stateText
+		equals:
+		'not ready: the image has changes of its packages that are not committed: a tag must hold everything that is released. Commit them, then push.'
 ]
 
 { #category : 'tests' }
@@ -120,7 +123,8 @@ BslReleaseTreeTest >> testComputedRepository [
 	self
 		assert: (self reasonOfClapDeclaredAs:
 			 'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/Clap:'' , ''v1.0.0/src'' ].')
-		equals: 'its repository is computed'
+		equals:
+		'BaselineOfRoot computes its repository instead of writing it as a string: a release replaces the repository by one with the new tag, and would lose the computation. Write the repository as a literal string in BaselineOfRoot.'
 ]
 
 { #category : 'tests - not supported' }
@@ -130,7 +134,28 @@ BslReleaseTreeTest >> testDeclaredWithProject [
 	self
 		assert: (self reasonOfClapDeclaredAs:
 			 'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://pharo-contributions/Clap:v1.0.0/src'' ].')
-		equals: 'not declared with baseline:with:'
+		equals:
+		'BaselineOfRoot declares it without spec baseline: ''Clap'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new tag. Declare it that way in BaselineOfRoot.'
+]
+
+{ #category : 'tests - not supported' }
+BslReleaseTreeTest >> testDeclaredWithSeveralRepositories [
+
+	self clapNeedingRelease.
+	self
+		assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'v1.0.0') , (self pin: 'Clap' at: 'v1.1.0'))
+		equals:
+		'BaselineOfRoot declares it with several repositories (github://pharo-contributions/Clap:v1.0.0/src, github://pharo-contributions/Clap:v1.1.0/src): a release would not know which one to pin. Declare a single repository in BaselineOfRoot.'
+]
+
+{ #category : 'tests - not supported' }
+BslReleaseTreeTest >> testDeclaredWithoutRepository [
+
+	self clapNeedingRelease.
+	self
+		assert: (self reasonOfClapDeclaredAs: 'spec baseline: ''Clap'' with: [ spec className: ''BaselineOfClap'' ].')
+		equals:
+		'BaselineOfRoot declares it without a repository, so a release has no tag to replace. In BaselineOfRoot, add spec repository: ''github://owner/project:vX.Y.Z/path'' to its declaration.'
 ]
 
 { #category : 'tests' }
@@ -141,7 +166,10 @@ BslReleaseTreeTest >> testDependencyBehind [
 	access beBehind: (self urlOf: 'Clap').
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #behind.
-	self deny: clap isSelectable
+	self deny: clap isSelectable.
+	self
+		assert: clap reason
+		equals: 'its remote has commits its clone has not: a release must start from the latest commit. Pull them.'
 ]
 
 { #category : 'tests' }
@@ -193,7 +221,10 @@ BslReleaseTreeTest >> testDependencyNotReadyWithChangesNotCommitted [
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #notReady.
 	self deny: clap isSelectable.
-	self assert: clap reason equals: 'changes not committed in the image'
+	self
+		assert: clap reason
+		equals:
+		'the image has changes of its packages that are not committed: a tag must hold everything that is released. Commit them, then push.'
 ]
 
 { #category : 'tests' }
@@ -204,7 +235,9 @@ BslReleaseTreeTest >> testDependencyNotReadyWithCommitsNotPushed [
 	access beUnpushed: (self urlOf: 'Clap').
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #notReady.
-	self assert: clap reason equals: 'commits not pushed'
+	self
+		assert: clap reason
+		equals: 'its branch has commits that are not pushed: a tag must point at a commit everyone can load. Push them.'
 ]
 
 { #category : 'tests' }
@@ -215,7 +248,9 @@ BslReleaseTreeTest >> testDependencyNotReadyWithoutBranch [
 	access repository: (self urlOf: 'Clap') branch: nil.
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #notReady.
-	self assert: clap reason equals: 'no branch checked out'
+	self
+		assert: clap reason
+		equals: 'no branch is checked out in its clone: a release commits and tags on a branch. Check out a branch.'
 ]
 
 { #category : 'tests' }
@@ -278,7 +313,10 @@ BslReleaseTreeTest >> testDependencyWithoutBaselineAtItsHead [
 	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Other' declaring: '').
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #notSupported.
-	self assert: clap reason equals: 'no BaselineOfClap at the checked-out commit'
+	self
+		assert: clap reason
+		equals:
+		'the branch checked out in its clone has no BaselineOfClap: there is nothing to release from it. Check out the branch that holds BaselineOfClap.'
 ]
 
 { #category : 'tests - selection' }
@@ -306,7 +344,10 @@ BslReleaseTreeTest >> testDetailText [
 BslReleaseTreeTest >> testFollowsBranch [
 
 	self clapNeedingRelease.
-	self assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'master')) equals: 'follows master, not a tag'
+	self
+		assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'master'))
+		equals:
+		'BaselineOfRoot pins it to master, which is not a tag of github://pharo-contributions/Clap (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In BaselineOfRoot, pin it to an existing vX.Y.Z tag.'
 ]
 
 { #category : 'tests - not supported' }
@@ -315,7 +356,8 @@ BslReleaseTreeTest >> testFollowsDefaultBranch [
 	self
 		assert:
 		(self reasonOfClapDeclaredAs: 'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/Clap/src'' ].')
-		equals: 'follows the default branch'
+		equals:
+		'BaselineOfRoot does not pin it to a version: its repository, github://pharo-contributions/Clap/src, names no tag, so Metacello loads its default branch. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In BaselineOfRoot, pin it to an existing tag: github://pharo-contributions/Clap:vX.Y.Z/src.'
 ]
 
 { #category : 'tests' }
@@ -342,7 +384,8 @@ BslReleaseTreeTest >> testNotOnGitHub [
 	self
 		assert: (self reasonOfClapDeclaredAs:
 			 'spec baseline: ''Clap'' with: [ spec repository: ''gitlab://pharo-contributions/Clap:v1.0.0/src'' ].')
-		equals: 'not on GitHub: gitlab://pharo-contributions/Clap:v1.0.0/src'
+		equals:
+		'its repository, gitlab://pharo-contributions/Clap:v1.0.0/src, is not on GitHub: only projects on GitHub can be released for now.'
 ]
 
 { #category : 'tests' }
@@ -359,7 +402,10 @@ BslReleaseTreeTest >> testPinnedToAnotherTagForm [
 
 	self clapNeedingRelease.
 	access repository: (self urlOf: 'Clap') tag: 'release-3' at: 2.
-	self assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'release-3')) equals: 'pinned to tag release-3, not vX.Y.Z'
+	self
+		assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'release-3'))
+		equals:
+		'BaselineOfRoot pins it to the tag release-3, which is not of the form vX.Y.Z: a release numbers its new tag from the pinned one. Tag that commit vX.Y.Z, and pin that tag in BaselineOfRoot.'
 ]
 
 { #category : 'tests - not supported' }
@@ -379,7 +425,10 @@ BslReleaseTreeTest >> testPinnedToDifferentTags [
 		declaring: (self pin: 'Commander' at: 'v1.0.0').
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0') , (self pin: 'Commander' at: 'v2.0.0').
 	self assert: (tree nodeNamed: 'Commander') state equals: #notSupported.
-	self assert: (tree nodeNamed: 'Commander') reason equals: 'pinned to v2.0.0 by Root and v1.0.0 by Clap'
+	self
+		assert: (tree nodeNamed: 'Commander') reason
+		equals:
+		'BaselineOfRoot pins it to v2.0.0 and BaselineOfClap to v1.0.0: a release would not know which version to start from. Pin the same tag in both baselines.'
 ]
 
 { #category : 'tests - tags' }
@@ -422,12 +471,24 @@ BslReleaseTreeTest >> testRefusalOfAnExistingTag [
 	self assert: (tree refusalOf: 'v1.0.0' for: (tree nodeNamed: 'Clap')) equals: 'v1.0.0 already exists'
 ]
 
+{ #category : 'tests - not supported' }
+BslReleaseTreeTest >> testRepositoryNotUnderstood [
+
+	self
+		assert: (self reasonOfClapDeclaredAs: 'spec baseline: ''Clap'' with: [ spec repository: ''Clap'' ].')
+		equals:
+		'its repository, Clap, is not of the form type://owner/project:version/path: a release can neither read its tag nor replace it. Write it in that form.'
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testRootInNoClone [
 
 	tree := BslReleaseTree on: (self rootDeclaring: '') projectUrl: nil access: access.
 	tree build.
-	self assert: tree root stateText equals: 'not ready: no clone holds BaselineOfRoot'
+	self
+		assert: tree root stateText
+		equals:
+		'not ready: no Iceberg repository of this image holds BaselineOfRoot: a release needs the clone of its repository to fetch, commit, tag and push. Clone its repository in Iceberg, or add the clone you have.'
 ]
 
 { #category : 'tests' }
@@ -443,13 +504,29 @@ BslReleaseTreeTest >> testRootNeedsRelease [
 	self assert: tree root stateText equals: 'needs release: 1 commit after v1.0.0'
 ]
 
+{ #category : 'tests' }
+BslReleaseTreeTest >> testRootNotCloned [
+
+	| root |
+	root := self rootDeclaring: ''.
+	access beNotCloned: (self urlOf: 'Root').
+	tree := BslReleaseTree on: root projectUrl: (self urlOf: 'Root') access: access.
+	tree build.
+	self
+		assert: tree root stateText
+		equals:
+		'not ready: no clone of github://pharo-contributions/Root in Iceberg: a release needs it to fetch, commit, tag and push. Clone it in Iceberg.'
+]
+
 { #category : 'tests - not supported' }
 BslReleaseTreeTest >> testRootNotOnGitHub [
 
 	tree := BslReleaseTree on: (self rootDeclaring: '') projectUrl: 'gitlab://pharo-contributions/Root' access: access.
 	tree build.
 	self assert: tree root state equals: #notSupported.
-	self assert: tree root reason equals: 'not on GitHub: gitlab://pharo-contributions/Root'
+	self
+		assert: tree root reason
+		equals: 'its repository, gitlab://pharo-contributions/Root, is not on GitHub: only projects on GitHub can be released for now.'
 ]
 
 { #category : 'tests' }
@@ -545,5 +622,8 @@ BslReleaseTreeTest >> testVersionTagNotStrict [
 
 	self clapNeedingRelease.
 	access repository: (self urlOf: 'Clap') tag: '1.1' at: 2.
-	self assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'v1.0.0')) equals: 'tag 1.1 is not vX.Y.Z'
+	self
+		assert: (self reasonOfClapDeclaredAs: (self pin: 'Clap' at: 'v1.0.0'))
+		equals:
+		'its repository has the tag 1.1, which looks like a version but is not of the form vX.Y.Z: a release numbers the new tag from the highest vX.Y.Z tag, and would ignore 1.1. Only repositories whose version tags are all vX.Y.Z can be released for now.'
 ]

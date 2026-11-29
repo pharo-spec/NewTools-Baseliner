@@ -240,7 +240,8 @@ StBaselinerReleasePresenterTest >> testTheColumnsOfAProjectNotSupported [
 
 	self
 		assert: (self textsOf: (tree nodeNamed: 'Shapes'))
-		equals: #( 'not supported yet' '' '' '' 'not on GitHub: gitlab://pharo-contributions/Shapes:v1.0.0' )
+		equals:
+		#( 'not supported yet' '' '' '' 'its repository, gitlab://pharo-contributions/Shapes:v1.0.0, is not on GitHub: only projects on GitHub can be released for now.' )
 ]
 
 { #category : 'tests' }

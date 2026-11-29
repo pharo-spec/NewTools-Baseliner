@@ -34,40 +34,42 @@ Which baseline tells the dependencies of a project:
 
 ## The checks
 
-They run in this order; the first that fails decides the state of the project, with the reason shown in quotes. A project that fails a check marked (stop) has no children: its baseline is not read.
+They run in this order; the first that fails decides the state of the project and its reason. A project that fails a check marked (stop) has no children: its baseline is not read.
+
+A reason is written for the user, who reads it in the release window: it says what is wrong, why a release needs it, and what to change, naming the baseline to edit (`BaselineOfRoot pins it to master, which is not a tag of ... In BaselineOfRoot, pin it to an existing vX.Y.Z tag.`). The tests of `BslReleaseTreeTest` give the reason of each check.
 
 Declaration, in the baseline of the parent, by `literalRepositoryOf:in:` and `declare:in:`; each fails as ""not supported yet"" (stop, except 8):
-1. declared with `spec baseline: 'X' with: [ ... ]`, the form a release can edit: ""not declared with baseline:with:""
-2. its block sends `repository:`: ""declared without a repository""
-3. the repository is a literal string, so that a release can replace it: ""its repository is computed""
-4. every declaration of the project names the same repository: ""declared with several repositories""
-5. the repository reads as `type://owner/project[:version][/path]`: ""repository not understood: ...""
-6. it is on GitHub: ""not on GitHub: ...""
-7. it names a version: ""follows the default branch""
-8. every parent pins the same version, checked by `check:declaredBy:as:` when the project is met again, so after its other checks: it keeps the children already read. ""pinned to v2.0.0 by Root and v1.0.0 by Clap""
+1. declared with `spec baseline: 'X' with: [ ... ]`, the form a release can edit;
+2. its block sends `repository:`;
+3. the repository is a literal string, so that a release can replace it;
+4. every declaration of the project names the same repository;
+5. the repository reads as `type://owner/project[:version][/path]`;
+6. it is on GitHub;
+7. it names a version, otherwise Metacello loads the default branch;
+8. every parent pins the same version, checked by `check:declaredBy:as:` when the project is met again, so after its other checks: it keeps the children already read.
 
-Repository, by `cloneAndFetch:` and `fetch:`; each fails as ""not ready"" (stop):
-9. a clone is on this machine, cloned when missing: ""cannot clone: ...""
-10. it can be fetched: ""cannot fetch: ...""
+Repository, by `cloneAndFetch:` and `fetch:`; each fails as ""not ready"" (stop), with the message of the error:
+9. a clone is on this machine, cloned when missing;
+10. it can be fetched.
 
 Tags, by `checkTagsOf:`; each fails as ""not supported yet"" (stop):
-11. the pinned version is a tag: ""follows master, not a tag""
-12. that tag is a strict `vX.Y.Z`: ""pinned to tag release-3, not vX.Y.Z""
-13. every tag that looks like a version (`1.1`, `v2`, `V1.0-rc1`) is a strict `vX.Y.Z`, since releases are numbered from the highest: ""tag 1.1 is not vX.Y.Z""
+11. the pinned version is a tag, not a branch;
+12. that tag is a strict `vX.Y.Z`;
+13. every tag that looks like a version (`1.1`, `v2`, `V1.0-rc1`) is a strict `vX.Y.Z`, since releases are numbered from the highest.
 
 Baseline, by `evaluate:`:
-14. the checked-out commit has `BaselineOf<Name>`: ""not supported yet: no BaselineOf<Name> at the checked-out commit"" (stop)
+14. the branch checked out has `BaselineOf<Name>`: otherwise ""not supported yet"" (stop).
 
 Release state, by `evaluate:releasing:` and `isReady:`, on the baseline that would be released:
-15. no error at level 1: ""has errors"" with the first error
-16. a branch is checked out: ""not ready: no branch checked out""
-17. the image has no uncommitted change for it: ""not ready: changes not committed in the image""
-18. it has no unpushed commit: ""not ready: commits not pushed""
-19. it is not behind its remote: ""behind: pull first""
-20. it has commits after its latest `vX.Y.Z` tag, or no such tag: otherwise ""up to date""
+15. no error at level 1: otherwise ""has errors"", with the first error;
+16. a branch is checked out: otherwise ""not ready"";
+17. the image has no uncommitted change for it: otherwise ""not ready"";
+18. it has no unpushed commit: otherwise ""not ready"";
+19. it is not behind its remote: otherwise ""behind"";
+20. it has commits after its latest `vX.Y.Z` tag, or no such tag: otherwise ""up to date"";
 21. the user may push to it: denied gives ""read only""; unknown gives ""needs release"" with the warning ""(push rights unknown)""; granted gives ""needs release"".
 
-The root goes through checks 6, 9 (it must already be cloned: ""not ready: no clone holds BaselineOfRoot"" when the access finds no clone, ""not ready: no clone of ..."" for a URL given without clone), 10, 13 and 15 to 21: it has no parent to declare or pin it.
+The root goes through checks 6, 9 (it must already be cloned: ""not ready"" when no Iceberg repository holds its baseline, or when the URL given has no clone), 10, 13 and 15 to 21: it has no parent to declare or pin it.
 
 ## Design Rationale
 
@@ -203,7 +205,7 @@ BslReleaseTree >> access [
 
 { #category : 'private - building' }
 BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
-	"Make the projects aDocument depends on the children of aNode. A project met for the first time gets the declaration checks (1-7), then evaluate: (9-21), and is queued with the baseline telling its own dependencies; a project met again keeps its node and gets check 8"
+	"Make the projects aDocument depends on the children of aNode. A project met for the first time gets the declaration checks (1-7), then evaluate: (9-21), and is queued with the baseline telling its own dependencies; a project met again keeps its node and gets check 8. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
 
 	(self dependencyNamesIn: aDocument) do: [ :each |
 		| declared child |
@@ -214,9 +216,11 @@ BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
 			ifNil: [
 				child := declared.
 				nodes at: each put: child.
+				aNode addChild: child.
 				aQueue add: child -> (self evaluate: child) ]
-			ifNotNil: [ self check: child declaredBy: aNode as: declared ].
-		aNode addChild: child ]
+			ifNotNil: [
+				self check: child declaredBy: aNode as: declared.
+				aNode addChild: child ] ]
 ]
 
 { #category : 'private - building' }
@@ -227,8 +231,22 @@ BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 	declarations := aDocument declarations select: [ :each | each isProject and: [ each name = aNode name ] ].
 	(declarations isNotEmpty and: [
 		 declarations allSatisfy: [ :each | each node selector = #baseline:with: and: [ each node arguments last isBlock ] ] ])
-		ifFalse: [ ^ self notSupported: aNode because: 'not declared with baseline:with:' ].
+		ifFalse: [
+			^ self
+				  notSupported: aNode
+				  because:
+					  ('{1} declares it without spec baseline: ''{2}'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new tag. Declare it that way in {1}.'
+						   format: {
+							   aDocument baselineClassName.
+							   aNode name }) ].
 	^ declarations
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> baselineNameOf: aNode [
+	"The name of the BaselineOf class of aNode, which names it in the reasons"
+
+	^ 'BaselineOf' , aNode name
 ]
 
 { #category : 'private - evaluating' }
@@ -273,11 +291,13 @@ BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
 
 	aDeclaredNode isNotSupported ifTrue: [ ^ aNode beNotSupported: aDeclaredNode reason ].
 	aNode pinnedTagName = aDeclaredNode pinnedTagName ifTrue: [ ^ self ].
-	aNode beNotSupported: ('pinned to {1} by {2} and {3} by {4}' format: {
-		 aNode pinnedTagName.
-		 aNode parents first name.
-		 aDeclaredNode pinnedTagName.
-		 aParent name })
+	aNode beNotSupported:
+		('{1} pins it to {2} and {3} to {4}: a release would not know which version to start from. Pin the same tag in both baselines.'
+			 format: {
+				 (self baselineNameOf: aNode parents first).
+				 aNode pinnedTagName.
+				 (self baselineNameOf: aParent).
+				 aDeclaredNode pinnedTagName })
 ]
 
 { #category : 'private - evaluating' }
@@ -288,16 +308,28 @@ BslReleaseTree >> checkTagsOf: aNode [
 	tags := access tagsOf: aNode projectUrl.
 	pinned := aNode pinnedTagName.
 	pinned ifNotNil: [
-		| tag |
+		| tag parent |
+		parent := self baselineNameOf: aNode parents first.
 		tag := tags detect: [ :each | each name = pinned ] ifNone: [
-			       aNode beNotSupported: ('follows {1}, not a tag' format: { pinned }).
+			       aNode beNotSupported:
+				       ('{1} pins it to {2}, which is not a tag of {3} (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing vX.Y.Z tag.'
+					        format: {
+						        parent.
+						        pinned.
+						        aNode projectUrl }).
 			       ^ false ].
 		tag isVersionTag ifFalse: [
-			aNode beNotSupported: ('pinned to tag {1}, not vX.Y.Z' format: { pinned }).
+			aNode beNotSupported:
+				('{1} pins it to the tag {2}, which is not of the form vX.Y.Z: a release numbers its new tag from the pinned one. Tag that commit vX.Y.Z, and pin that tag in {1}.'
+					 format: {
+						 parent.
+						 pinned }).
 			^ false ] ].
 	loose := tags detect: [ :each | (self looksLikeVersion: each name) and: [ each isVersionTag not ] ] ifNone: [ nil ].
 	loose ifNotNil: [
-		aNode beNotSupported: ('tag {1} is not vX.Y.Z' format: { loose name }).
+		aNode beNotSupported:
+			('its repository has the tag {1}, which looks like a version but is not of the form vX.Y.Z: a release numbers the new tag from the highest vX.Y.Z tag, and would ignore {1}. Only repositories whose version tags are all vX.Y.Z can be released for now.'
+				 format: { loose name }).
 		^ false ].
 	^ true
 ]
@@ -323,10 +355,19 @@ BslReleaseTree >> declare: aNode in: aDocument [
 	string := self literalRepositoryOf: aNode in: aDocument.
 	string ifNil: [ ^ self ].
 	description := BslRepositoryDescription fromString: string.
-	description ifNil: [ ^ aNode beNotSupported: 'repository not understood: ' , string ].
+	description ifNil: [
+		^ aNode beNotSupported:
+			  ('its repository, {1}, is not of the form type://owner/project:version/path: a release can neither read its tag nor replace it. Write it in that form.'
+				   format: { string }) ].
 	aNode repository: description.
-	description isGitHub ifFalse: [ ^ aNode beNotSupported: 'not on GitHub: ' , string ].
-	description version ifNil: [ ^ aNode beNotSupported: 'follows the default branch' ]
+	description isGitHub ifFalse: [ ^ aNode beNotSupported: (self notOnGitHubReason: string) ].
+	description version ifNil: [
+		^ aNode beNotSupported:
+			  ('{1} does not pin it to a version: its repository, {2}, names no tag, so Metacello loads its default branch. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing tag: {3}.'
+				   format: {
+					   aDocument baselineClassName.
+					   string.
+					   (description withVersion: 'vX.Y.Z') asString }) ]
 ]
 
 { #category : 'private - building' }
@@ -382,7 +423,9 @@ BslReleaseTree >> evaluate: aNode [
 	(self checkTagsOf: aNode) ifFalse: [ ^ nil ].
 	checkedOut := self baselineOf: aNode at: nil.
 	checkedOut ifNil: [
-		aNode beNotSupported: ('no BaselineOf{1} at the checked-out commit' format: { aNode name }).
+		aNode beNotSupported:
+			('the branch checked out in its clone has no {1}: there is nothing to release from it. Check out the branch that holds {1}.'
+				 format: { (self baselineNameOf: aNode) }).
 		^ nil ].
 	self evaluate: aNode releasing: checkedOut.
 	^ (self isSelected: aNode)
@@ -411,13 +454,16 @@ BslReleaseTree >> evaluateRoot [
 	"Check the root, which no parent declares nor pins: a clone holds it (it must be cloned already), checks 6, 10, 13 and 15 to 21 of the class comment. Answer the document I was given, whose dependencies are what will be released, whatever the state of the root"
 
 	projectUrl ifNil: [
-		root beNotReady: 'no clone holds ' , document baselineClassName.
+		root beNotReady:
+			('no Iceberg repository of this image holds {1}: a release needs the clone of its repository to fetch, commit, tag and push. Clone its repository in Iceberg, or add the clone you have.'
+				 format: { document baselineClassName }).
 		^ document ].
 	(root repository isNotNil and: [ root repository isGitHub ]) ifFalse: [
-		root beNotSupported: 'not on GitHub: ' , projectUrl.
+		root beNotSupported: (self notOnGitHubReason: projectUrl).
 		^ document ].
 	(access isCloned: projectUrl) ifFalse: [
-		root beNotReady: 'no clone of ' , projectUrl.
+		root beNotReady:
+			('no clone of {1} in Iceberg: a release needs it to fetch, commit, tag and push. Clone it in Iceberg.' format: { projectUrl }).
 		^ document ].
 	(self fetch: root) ifFalse: [ ^ document ].
 	(self checkTagsOf: root) ifFalse: [ ^ document ].
@@ -445,13 +491,14 @@ BslReleaseTree >> isReady: aNode [
 	| url |
 	url := aNode projectUrl.
 	(access branchOf: url) ifNil: [
-		aNode beNotReady: 'no branch checked out'.
+		aNode beNotReady: 'no branch is checked out in its clone: a release commits and tags on a branch. Check out a branch.'.
 		^ false ].
 	(access hasUncommittedChanges: url) ifTrue: [
-		aNode beNotReady: 'changes not committed in the image'.
+		aNode beNotReady:
+			'the image has changes of its packages that are not committed: a tag must hold everything that is released. Commit them, then push.'.
 		^ false ].
 	(access hasUnpushedCommits: url) ifTrue: [
-		aNode beNotReady: 'commits not pushed'.
+		aNode beNotReady: 'its branch has commits that are not pushed: a tag must point at a commit everyone can load. Push them.'.
 		^ false ].
 	(access isBehind: url) ifTrue: [
 		aNode beBehind.
@@ -469,14 +516,31 @@ BslReleaseTree >> isSelected: aNode [
 BslReleaseTree >> literalRepositoryOf: aNode in: aDocument [
 	"Declaration checks 2 to 4 of the class comment, after 1 (baselineDeclarationsOf:in:): the declarations of aNode send repository: with one and the same literal string, that a release can replace by another pin. Answer that string, or nil when aNode is not supported"
 
-	| repositories |
+	| repositories parent strings |
 	repositories := self repositoryMessagesIn: ((self baselineDeclarationsOf: aNode in: aDocument) ifNil: [ ^ nil ]).
-	repositories ifEmpty: [ ^ self notSupported: aNode because: 'declared without a repository' ].
+	parent := aDocument baselineClassName.
+	repositories ifEmpty: [
+		^ self
+			  notSupported: aNode
+			  because:
+				  ('{1} declares it without a repository, so a release has no tag to replace. In {1}, add spec repository: ''github://owner/project:vX.Y.Z/path'' to its declaration.'
+					   format: { parent }) ].
 	(repositories allSatisfy: [ :each | each arguments first isLiteralNode and: [ each arguments first value isString ] ]) ifFalse: [
-		^ self notSupported: aNode because: 'its repository is computed' ].
-	(repositories collect: [ :each | each arguments first value ] as: Set) size = 1 ifFalse: [
-		^ self notSupported: aNode because: 'declared with several repositories' ].
-	^ repositories first arguments first value
+		^ self
+			  notSupported: aNode
+			  because:
+				  ('{1} computes its repository instead of writing it as a string: a release replaces the repository by one with the new tag, and would lose the computation. Write the repository as a literal string in {1}.'
+					   format: { parent }) ].
+	strings := (repositories collect: [ :each | each arguments first value ] as: Set) sorted.
+	strings size = 1 ifFalse: [
+		^ self
+			  notSupported: aNode
+			  because:
+				  ('{1} declares it with several repositories ({2}): a release would not know which one to pin. Declare a single repository in {1}.'
+					   format: {
+						   parent.
+						   (', ' join: strings) }) ].
+	^ strings first
 ]
 
 { #category : 'private - evaluating' }
@@ -501,6 +565,13 @@ BslReleaseTree >> nodes [
 	"One node per project, the root first, then in the order they were met, breadth first"
 
 	^ nodes values
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> notOnGitHubReason: aRepositoryString [
+	"Check 6 of the class comment, for a dependency and for the root"
+
+	^ 'its repository, {1}, is not on GitHub: only projects on GitHub can be released for now.' format: { aRepositoryString }
 ]
 
 { #category : 'private - building' }

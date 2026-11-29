@@ -71,7 +71,9 @@ BslReleaseNode >> addChild: aNode [
 { #category : 'states' }
 BslReleaseNode >> beBehind [
 
-	self setState: #behind reason: 'pull first'
+	self
+		setState: #behind
+		reason: 'its remote has commits its clone has not: a release must start from the latest commit. Pull them.'
 ]
 
 { #category : 'states' }
