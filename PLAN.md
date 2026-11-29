@@ -2,7 +2,8 @@
 
 A tool to read, edit, validate and save Metacello baselines (`BaselineOf` classes) in Pharo.
 It covers four needs: an editing API (transformations), a UI editor, a dependency validator with findings in the
-style of MVS, and fixes that update a baseline from what the validator finds.
+style of MVS, and fixes that update a baseline from what the validator finds. It also releases a project with its
+dependencies: tagging them and pinning them again in their parents' baselines (section 13).
 
 Repository: `pharo-spec/NewTools-Baseliner`, code in `src`.
 
@@ -215,6 +216,8 @@ Done (built before the transformations, read-only for now):
 - "Open..." chooses a `BaselineOf` class of the image in a `StBrowserSearchPresenter`; "From file..." reads a Tonel
   file (rare). Once pharo-spec/NewTools#1597 is merged, "Open..." sends `rememberSearchAs: #baseline` so the dialog
   starts with the last search.
+- A "Release..." button opens the release window (`StBaselinerReleasePresenter`) on the baseline shown (see
+  section 13).
 
 ## 10. Packages and names
 
@@ -222,12 +225,14 @@ Done (built before the transformations, read-only for now):
   - `NewTools-Baseliner-Core`: document, reading from a class or a Tonel file through the sandbox, profiles, saving;
   - `NewTools-Baseliner-Validation`: findings, report, checks of levels 1 and 2;
   - `NewTools-Baseliner-Transformations`: transformation objects and AST rewriting;
+  - `NewTools-Baseliner-Release`: the release of a project with its dependencies (section 13), no UI;
   - `NewTools-Baseliner-UI`: the Spec application.
-- `BaselineOfNewToolsBaseliner`, with groups `Core` (Core, Validation, Transformations), `UI`, `Tests`, and
+- `BaselineOfNewToolsBaseliner`, with groups `Core` (Core, Validation, Transformations, Release), `UI`, `Tests`, and
   `default` (all).
 - Class prefix `Bsl` outside the UI (`BslBaselineDocument`, `BslProfile`, `BslFinding`, `BslValidationReport`,
   `BslValidator`, one class per check such as `BslUndeclaredNameCheck`, `BslTransformation` and its subclasses
-  such as `BslAddPackage`, `BslRenamePackage`). The UI class is `StBaselinerPresenter`.
+  such as `BslAddPackage`, `BslRenamePackage`, and `BslReleaseTree`, `BslReleasePlan`, `BslReleaseRunner`). The UI
+  classes are `StBaselinerPresenter`, `StBaselinerReleasePresenter` and `StBaselinerReleasePlanPresenter`.
 
 ## 11. Order of work
 
@@ -237,6 +242,7 @@ Done (built before the transformations, read-only for now):
 4. Transformations, with preview and undo, and fixes attached to findings.
 5. Saving (class and Tonel file).
 6. UI.
+7. Release, in six steps of its own (section 13).
 
 ## 12. Tests
 
@@ -252,3 +258,114 @@ Done (built before the transformations, read-only for now):
 - Corpus: a helper method (such as `BslValidator class>>validateAllBaselinesInImage`, answering one report per
   baseline) runs the validator on all the `BaselineOf` classes of the image. It is not a test and is not run
   systematically for now.
+
+## 13. Release
+
+Agreed on 2026-11-27. Release a project with its dependencies: a dependency whose repository has commits after its
+most recent tag gets a new tag, and its parent's baseline is pinned to that tag, bottom-up. In the MVS world every
+dependency is pinned to a tag (never a branch), so a release is about a commit compared to the most recent tag.
+
+### Phase 1: well-behaved projects only
+
+1. **Scope**: the whole dependency tree, shown in a tree table with a check box per project; the user selects the
+   projects to release.
+2. **Release candidate**: the branch checked out in the project's Iceberg clone, after a fetch.
+   - uncommitted changes in the image, or commits not pushed: **not ready** (not selectable). A tag must point at a
+     commit everyone can load;
+   - clone behind its remote: **behind**.
+3. **Needs release**: commits after the highest `vX.Y.Z` tag.
+4. **Tags**: one choice per selected row: three proposals computed from the latest tag (patch, the default; minor;
+   major), or free text. A tag that already exists, is not `vX.Y.Z`, or is not after the latest version tag is
+   refused. The commits since the last tag (subject lines) are shown to help choose (is it a major?).
+5. **Execution** (the tool does everything): a plan is shown first (every commit, tag and push, per project, in
+   order), then run after one confirmation, bottom-up: edit the parent's baseline (`BslSetProjectRepository`), save,
+   commit, push, create the tag, push the tag. It stops at the first failure and reports where (what was pushed stays
+   pushed). The root project is tagged and pushed only when it is selected; otherwise its baseline is updated and
+   committed. One commit per parent listing its new pins: "Pin Clap to v1.0.1, Commander to v2.0.1".
+6. **Where a baseline is edited**: in the Tonel file of the clone, committed alone. When the image works on that
+   branch, its working copy moves to the new commit and a baseline loaded in the image is loaded again from it, so
+   that the image and the repository agree.
+7. **Push rights**: asked to GitHub with the user's Iceberg credentials (`IceGitHubAPI>>canPushTo:project:`, an
+   extension). Denied: **read only** (shown with its state, not selectable). Unknown (GitLab, local, no credentials,
+   no answer): needs release with the warning "(push rights unknown)", selectable; the push itself will tell. A
+   parent of a project that cannot be released can still be released, pinned to the old tag; the plan says so.
+8. **Missing clones**: cloned through Metacello's integration of Iceberg while building the tree; a failure to clone
+   or fetch is a state (not ready), not an error.
+9. **Errors block**: a project whose baseline has Baseliner errors (level 1) is **has errors**, not selectable; its
+   parents stay pinned to its current tag. Warnings and infos do not block.
+10. **Well-behaved** (phase 1 only supports these):
+    1. on GitHub, declared as `spec baseline: 'X' with: [ spec repository: 'github://owner/repo:TAG/subdir' ]`, with
+       a literal repository, the same in every declaration and every parent;
+    2. pinned to a `vX.Y.Z` tag (not a branch, not a range);
+    3. every version tag of its repository is `vX.Y.Z` (strict);
+    4. its baseline reads without Baseliner errors (level 1).
+    Any other project is **not supported yet: <reason>** (e.g. "follows the default branch", "pinned to tag
+    release-3, not vX.Y.Z"), not selectable; its parents keep their pin.
+11. **Children of a node**: a project being released contributes its baseline at the checked-out commit (what will
+    be released); a project not released contributes its baseline at its pinned tag (what its parent loads).
+    Selecting a project therefore reads the tree again, from the repositories as last fetched.
+12. **Node states**: up to date, needs release, not ready, behind, read only, has errors, not supported yet.
+
+The class comment of `BslReleaseTree` lists the 21 checks, their order, and the reason each one gives.
+
+### Code
+
+- Package `NewTools-Baseliner-Release` (and `-Tests`), no UI; requires Core and Validation (and so Transformations):
+  - `BslReleaseTree`: the root and its dependencies, one `BslReleaseNode` per project, with its state and reason,
+    and the user's choices (`selectForRelease:`, `tag:as:`, `proposedTagsOf:`, `refusalOf:for:`);
+  - `BslReleasePlan`: the ordered steps built from the selected nodes and their tags, a value shown before running,
+    with notes on what it keeps;
+  - `BslReleaseStep` and its subclasses, in the order a released project goes through them: `BslPinStep`,
+    `BslCommitStep`, `BslPushStep`, `BslTagStep`, `BslPushTagStep`;
+  - `BslReleaseRunner`: runs a plan, stops at the first failure, reports what was done, what failed and why, and
+    what was not done;
+  - `BslRepositoryAccess`: the only class touching git or GitHub (fetch, version tags, commits since a tag, dirty /
+    unpushed / behind, push rights, clone, baseline at a tag or at the checked-out commit, commit, push, create and
+    push a tag); `BslIcebergRepositoryAccess` implements it with Iceberg and `IceGitHubAPI`;
+  - `BslRepositoryDescription`: a repository string `github://owner/project:vX.Y.Z/src` read into its parts.
+- Extensions: `IceTag>>isVersionTag` and `semanticVersion`, `IceSemanticVersion class>>fromString:` and
+  `isVersionNumberString:`, `IceGitHubAPI>>canPushTo:project:`.
+
+### UI
+
+- A separate window, `StBaselinerReleasePresenter`, opened from the "Release..." button of the Baseliner toolbar on
+  the baseline shown, or directly (`openOnClass: BaselineOfFoo`); examples `exampleRecorded` (no network) and
+  `exampleNewToolsBaseliner`.
+- Tree table (project, state, latest tag, commits count, details), check boxes on selectable rows only; below, the
+  selected project, its repository, who depends on it, the commits since its latest tag, and its tag (typed or
+  chosen among the proposals, a refusal shown under it). Refresh fetches and reads the tree again.
+- "Plan..." shows the plan (`StBaselinerReleasePlanPresenter`); "Release..." shows it again to be accepted, runs it,
+  shows the report of the runner, and reads the repositories again.
+
+### Tests (no network, never the user's repositories)
+
+- `BslRecordedRepositoryAccess`: in-memory access given tags, commits, rights, dirty/unpushed/behind flags, recording
+  the commits, pushes and tags asked (as MVS does with `MetacelloMVSRecordedSource`). Tree states, plan and runner
+  (order, stop at the first failure) are tested with it (`BslReleaseTestCase` and its subclasses).
+- `BslIcebergRepositoryAccessTest`: the Iceberg implementation on local repositories created in a temporary
+  directory, each with a bare repository as its remote. Push rights through `IceGitHubAPI` are not tested
+  automatically (checked by hand).
+
+### Order of work (each step tested and committed before the next)
+
+1. Repository access, read side: `BslRepositoryAccess` and the recorded access. Done (`3fd1b78`).
+2. Release tree from a root baseline: node states, children as in item 11. Done (`928ab0d`).
+3. Release window, read-only, and the "Release..." button in the Baseliner. Done (`c17fe59`).
+4. Selection and tags: check boxes, tag proposals, refusal of existing or malformed tags. Done (`d2856a2`).
+5. Plan: `BslReleasePlan` built from the choices, bottom-up, shown before running. Done (`d963975`).
+6. Runner, write side: pin, commit, push, tag, push the tag; stop at the first failure. Done (`04752e0`).
+
+### Phase 2: MVS integration (later)
+
+- Before a release, run the MVS validator: the tree, the clones and the findings come from MVS validation and its
+  resolve phase (`MetacelloMVSResolver`, versions through `MetacelloMVSRepositorySource` /
+  `IceMetacelloRepositoryAdapter>>versions`, i.e. the tags of the Iceberg clone). Tag forms and version ordering then
+  follow MVS (`MetacelloSemanticVersionNumber`, odd tags ignored as MVS ignores them). Choosing between two pins of
+  the same project (refused in phase 1) is then a resolution done by MVS.
+- Check whether the resolved baseline can be released and whether it has errors.
+- Add the kinds of finding MVS reports as Baseliner checks (`BslCheck` subclasses). Kinds seen in the image:
+  `#cannotResolve`, `#cycle`, `#majorConflict`, `#baselineFailure`, `#missingGroup`, `#missingBaseline`,
+  `#repositoryFailure`, `#platformBlock`, `#imageQuery`, `#removedAPI`, `#copiedProject`, `#fileTreeFormat`, `#dev`,
+  `#raisedWithSibling`, and the upgrade infos `#taggedVersionAvailable`, `#raisedByOthers`, `#newerInMajor`,
+  `#newerMajor` (`MetacelloMVSUpgradeFinding`).
+- Then plug the first-class checks (the `BslCheck` hierarchy) into MVS to replace the findings of its validator.
