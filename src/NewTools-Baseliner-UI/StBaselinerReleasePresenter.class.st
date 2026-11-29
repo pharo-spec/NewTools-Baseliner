@@ -21,6 +21,7 @@ StBaselinerReleasePresenter exampleNewToolsBaseliner
 
 1. `StBaselinerReleasePresenter class>>openOnClass:` opens me on a `BaselineOf` class of the image, read from its Iceberg clone; `openOn:access:` on a document read through any `BslRepositoryAccess`. The ""Release..."" button of `StBaselinerPresenter` (`openRelease`) opens me on the baseline it shows.
 2. Refresh (`refresh`) builds my tree again, reading every repository again, and shows the new one.
+3. Open... (`openFromImage`) asks for a `BaselineOf` class of the image (`StBaselinerPresenter class>>chooseBaselineClassFrom:`) and shows its release instead, its repositories read through the access of my current tree: I am also a standalone tool, not only a window of the Baseliner.
 
 ## Implementation Notes
 
@@ -214,6 +215,12 @@ StBaselinerReleasePresenter >> initializePresenters [
 		                 yourself.
 	toolbar := self newToolbar
 		           add: (self newToolbarButton
+			            label: 'Open...';
+			            icon: (self iconNamed: #open);
+			            help: 'Open the release of a baseline of the image (a BaselineOf class)';
+			            action: [ self openFromImage ];
+			            yourself);
+		           add: (self newToolbarButton
 			            label: 'Refresh';
 			            icon: (self iconNamed: #smallUpdate);
 			            help: 'Fetch every repository and check every project again';
@@ -310,6 +317,14 @@ StBaselinerReleasePresenter >> newReleaseColumn [
 				  enabled: node isSelectable;
 				  state: (self model isSelected: node) ];
 		  yourself
+]
+
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> openFromImage [
+	"Ask for a BaselineOf class of the image and show its release, its repositories read through the access of the release shown"
+
+	(StBaselinerPresenter chooseBaselineClassFrom: self) ifNotNil: [ :baselineClass |
+		self model: (self class build: (BslReleaseTree on: (BslBaselineDocument onClass: baselineClass) access: self model access)) ]
 ]
 
 { #category : 'private - showing' }

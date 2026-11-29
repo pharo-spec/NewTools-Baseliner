@@ -52,6 +52,18 @@ Class {
 	#package : 'NewTools-Baseliner-UI'
 }
 
+{ #category : 'dialogs' }
+StBaselinerPresenter class >> chooseBaselineClassFrom: aPresenter [
+	"Ask, in a dialog opened by aPresenter, for a BaselineOf class of the image. Answer it, or nil when cancelled"
+
+	^ [
+		  (aPresenter instantiate: StBrowserSearchPresenter) searchConfiguring: [ :search :dialog |
+			  dialog title: 'Open a baseline of the image'.
+			  search items: (BaselineOf allSubclasses sorted: #name ascending) ] ]
+		  on: CmCommandAborted
+		  do: [ :exception | exception return: nil ]
+]
+
 { #category : 'examples' }
 StBaselinerPresenter class >> exampleBaseliner [
 	"A Baseliner on the baseline of the Baseliner itself, which has no problem"
@@ -553,14 +565,7 @@ StBaselinerPresenter >> openFromFile [
 StBaselinerPresenter >> openFromImage [
 	"Ask for a BaselineOf class of the image and show it"
 
-	| baselineClass |
-	baselineClass := [
-		                 (self instantiate: StBrowserSearchPresenter) searchConfiguring: [ :search :dialog |
-			                 dialog title: 'Open a baseline of the image'.
-			                 search items: (BaselineOf allSubclasses sorted: #name ascending) ] ]
-		                 on: CmCommandAborted
-		                 do: [ :exception | exception return: nil ].
-	baselineClass ifNotNil: [ self model: (BslBaselineDocument onClass: baselineClass) ]
+	(self class chooseBaselineClassFrom: self) ifNotNil: [ :baselineClass | self model: (BslBaselineDocument onClass: baselineClass) ]
 ]
 
 { #category : 'actions' }

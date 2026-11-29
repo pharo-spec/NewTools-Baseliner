@@ -330,7 +330,9 @@ The class comment of `BslReleaseTree` lists the 21 checks, their order, and the 
 
 - A separate window, `StBaselinerReleasePresenter`, opened from the "Release..." button of the Baseliner toolbar on
   the baseline shown, or directly (`openOnClass: BaselineOfFoo`); examples `exampleRecorded` (no network) and
-  `exampleNewToolsBaseliner`.
+  `exampleNewToolsBaseliner`. It is also a standalone tool: its "Open..." button asks for a `BaselineOf` class of
+  the image, with the dialog of the Baseliner (`StBaselinerPresenter class>>chooseBaselineClassFrom:`), and shows
+  its release, read through the same repository access.
 - Tree table (project, state, latest tag, commits count, details), check boxes on selectable rows only; below, the
   selected project, its repository, who depends on it, the commits since its latest tag, and its tag (typed or
   chosen among the proposals, a refusal shown under it). Refresh fetches and reads the tree again.

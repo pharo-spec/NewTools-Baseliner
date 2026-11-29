@@ -70,6 +70,53 @@ StBaselinerReleasePresenterTest >> testNoProjectSelectedShowsNoCommits [
 	self assert: presenter detailsText text isEmpty
 ]
 
+{ #category : 'tests - opening' }
+StBaselinerReleasePresenterTest >> testOpeningFromTheImageChangesNothingWhenCancelled [
+
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter openFromImage ].
+	self assert: presenter model identicalTo: tree
+]
+
+{ #category : 'tests - opening' }
+StBaselinerReleasePresenterTest >> testOpeningFromTheImageOffersTheBaselines [
+
+	| items |
+	items := OrderedCollection new.
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			items addAll: dialog presenter itemsList items.
+			dialog close ]
+		during: [ presenter openFromImage ].
+	self assert: (items includes: BaselineOfMetacello).
+	self assert: (items allSatisfy: [ :each | each inheritsFrom: BaselineOf ])
+]
+
+{ #category : 'tests - opening' }
+StBaselinerReleasePresenterTest >> testOpeningFromTheImageReadsTheRepositoriesThroughTheSameAccess [
+
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog presenter searchValue: 'BaselineOfMetacello'.
+			dialog beOk.
+			dialog close ]
+		during: [ presenter openFromImage ].
+	self assert: presenter model access identicalTo: tree access
+]
+
+{ #category : 'tests - opening' }
+StBaselinerReleasePresenterTest >> testOpeningFromTheImageShowsTheReleaseOfTheChosenBaseline [
+
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog presenter searchValue: 'BaselineOfMetacello'.
+			dialog beOk.
+			dialog close ]
+		during: [ presenter openFromImage ].
+	self assert: presenter model document origin baselineClass identicalTo: BaselineOfMetacello.
+	self assert: presenter projectTree roots asArray equals: { presenter model root }.
+	self assert: presenter model root name equals: 'Metacello'
+]
+
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testRefreshReadsTheRepositoriesAgain [
 
