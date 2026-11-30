@@ -240,19 +240,19 @@ StBaselinerReleasePresenter >> expandProjects [
 
 { #category : 'private - findings' }
 StBaselinerReleasePresenter >> findingActionsFor: aNode [
-	"Associations from a label to a block: for a flagged dependency, what the context menu of the findings about it in the baseline declaring it offers in the Baseliner. Acting on its clone happens at once; a change of that baseline (a fix, a new pin) opens a Baseliner on it, to preview the change, then undo or save it"
+	"Associations from a label to a block: for a flagged dependency, what the context menu of the findings about it in the baseline declaring it offers in the Baseliner, each label once. Acting on its clone happens at once; a change of that baseline (a fix, a new pin) opens a Baseliner on it, to preview the change, then undo or save it"
 
 	| baseliner |
 	(self isFlagged: aNode) ifFalse: [ ^ #(  ) ].
 	baseliner := (self baselinerOnParentOf: aNode) ifNil: [ ^ #(  ) ].
-	^ (baseliner findingsAbout: aNode name) flatCollect: [ :finding |
-		  (baseliner repositoryActionsFor: finding)
-		  ,
-			  ((finding fixes collect: [ :fix | fix description -> [ baseliner previewAndApply: fix ] ])
-			   , (baseliner pinActionsFor: finding) collect: [ :each |
-				   each key -> [
-					   baseliner open.
-					   each value value ] ]) ]
+	^ self withoutRepeatedLabels: ((baseliner findingsAbout: aNode name) flatCollect: [ :finding |
+		   (baseliner repositoryActionsFor: finding)
+		   ,
+			   ((finding fixes collect: [ :fix | fix description -> [ baseliner previewAndApply: fix ] ])
+			    , (baseliner pinActionsFor: finding) collect: [ :each |
+				    each key -> [
+					    baseliner open.
+					    each value value ] ]) ])
 ]
 
 { #category : 'private - columns' }
@@ -684,4 +684,16 @@ StBaselinerReleasePresenter >> updateButtons [
 StBaselinerReleasePresenter >> windowTitle [
 
 	^ self model ifNil: [ 'Release' ] ifNotNil: [ :tree | 'Release of ' , tree root name ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerReleasePresenter >> withoutRepeatedLabels: aCollectionOfActions [
+	"The associations from a label to a block of aCollectionOfActions, the first one of each label only: several findings can offer the same action"
+
+	| labels |
+	labels := Set new.
+	^ aCollectionOfActions reject: [ :each |
+		  (labels includes: each key) or: [
+			  labels add: each key.
+			  false ] ]
 ]

@@ -80,15 +80,5 @@ BslRemoveRepositoryPaths >> repositoryArgumentsIn: aSourceEditor [
 BslRemoveRepositoryPaths >> withoutPath: aString [
 	"aString, a repository written type://owner/project[:version]/path, without its path; nil when it is not on GitHub or GitLab or has no path"
 
-	| prefixSize segments |
-	(#( 'github://' 'gitlab://' ) anySatisfy: [ :each | aString beginsWith: each ]) ifFalse: [ ^ nil ].
-	prefixSize := 'github://' size.
-	segments := (aString allButFirst: prefixSize) splitOn: $/.
-	segments size > 2 ifFalse: [ ^ nil ].
-	^ String streamContents: [ :stream |
-		  stream
-			  nextPutAll: (aString first: prefixSize);
-			  nextPutAll: segments first;
-			  nextPut: $/;
-			  nextPutAll: segments second ]
+	^ BslRemoveRepositoryPath withoutPath: aString
 ]

@@ -46,7 +46,7 @@ StBaselinerPresenterTest >> clapChildren [
 StBaselinerPresenterTest >> declarations [
 	"A project, three packages (one for GemStone only), a group, and an undeclared requirement"
 
-	^ 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.0.0/src'' ].
+	^ 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.0.0'' ].
 		spec package: ''Core''.
 		spec package: ''UI'' with: [ spec requires: #( ''Core'' ''Model'' ) ].
 		spec group: ''default'' with: #( ''UI'' ).
@@ -204,9 +204,9 @@ StBaselinerPresenterTest >> testABaselineNotInTheImageHasNoBaselineClassOfTheIma
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testAChangedElementIsColored [
 
+	self useStylesOfTheBaseliner.
 	self changeClap.
-	self assert: (presenter colorOf: (self elementNamed: 'Clap')) equals: presenter changedColor.
-	self deny: (presenter colorOf: (self elementNamed: 'Core')) equals: presenter changedColor
+	self assert: (presenter colorOf: (self elementNamed: 'Clap')) equals: Color orange
 ]
 
 { #category : 'tests - unsaved changes' }
@@ -223,6 +223,23 @@ StBaselinerPresenterTest >> testADependencyHasNoActions [
 	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
 	presenter dependentsCheckBox state: true.
 	self assert: (presenter actionsFor: self clapChildren first) isEmpty
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testADependencyHasNoBackgroundWithoutTheStylesOfTheBaseliner [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter backgroundColorOf: self clapChildren first) isNil
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testADependencyHasTheBackgroundOfDependencies [
+
+	self useStylesOfTheBaseliner.
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter backgroundColorOf: self clapChildren first) equals: Smalltalk ui theme colorPalette lightBackgroundColor
 ]
 
 { #category : 'tests - fixes' }
@@ -337,6 +354,23 @@ StBaselinerPresenterTest >> testAnActionWithoutInputGivesItsTransformation [
 	self assert: action value value description equals: 'Remove the requirement of ''UI'' on ''Core'''
 ]
 
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testAnElementOfTheBaselineHasNoBackground [
+
+	self useStylesOfTheBaseliner.
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter backgroundColorOf: (presenter elementTree itemAtPath: (presenter elementPathOf: 'Clap'))) isNil
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testAnUnchangedElementHasTheUsualColor [
+
+	self useStylesOfTheBaseliner.
+	self changeClap.
+	self assert: (presenter colorOf: (self elementNamed: 'Core')) isNil
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testApplyingATransformationShowsTheChangedMethod [
 
@@ -407,7 +441,7 @@ StBaselinerPresenterTest >> testChangingTheTagPinsTheChosenTag [
 
 	self recordClapTags.
 	presenter applyTransformation: (self chooseTag: 'v1.3.0').
-	self assert: (self elementNamed: 'Clap') referencedSpec repositoryDescriptions asArray equals: #( 'github://o/clap:v1.3.0/src' )
+	self assert: (self elementNamed: 'Clap') referencedSpec repositoryDescriptions asArray equals: #( 'github://o/clap:v1.3.0' )
 ]
 
 { #category : 'tests - all findings' }
@@ -714,7 +748,7 @@ StBaselinerPresenterTest >> testSelectingAProfileShowsItsFindings [
 StBaselinerPresenterTest >> testSelectingAProjectShowsItsRepository [
 
 	self selectElement: 'Clap'.
-	self assert: (presenter detailsText text asString includesSubstring: 'github://o/clap:v1.0.0/src')
+	self assert: (presenter detailsText text asString includesSubstring: 'github://o/clap:v1.0.0')
 ]
 
 { #category : 'tests' }
@@ -1159,8 +1193,9 @@ StBaselinerPresenterTest >> testTheTitleOfTheOpenWindowMarksUnsavedChanges [
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testTheTreeShowsTheColorsOfTheElements [
 
+	self useStylesOfTheBaseliner.
 	self changeClap.
-	self assert: (presenter elementTree displayColor value: (self elementNamed: 'Clap')) equals: presenter changedColor
+	self assert: (presenter elementTree displayColor value: (self elementNamed: 'Clap')) equals: Color orange
 ]
 
 { #category : 'tests' }
@@ -1335,4 +1370,11 @@ StBaselinerPresenterTest >> useLoadedClapDeclaring: aString [
 	environment := self newBaselineEnvironment.
 	self baseline: 'Clap' declaring: aString in: environment.
 	presenter baselineEnvironment: environment
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useStylesOfTheBaseliner [
+	"Give the application of the presenter the styles the Baseliner contributes to the Pharo application"
+
+	presenter application addStyleSheet: StBaselinerStyleContributor new styleSheetContribution
 ]

@@ -114,7 +114,7 @@ BaselineOfBslFixture >> baseline: spec [
 { #category : ''baselines'' }
 BaselineOfBslFixture >> declareProjectsIn: spec [
 
-	spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st:v1.0.0/src'' ]
+	spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st:v1.0.0'' ]
 ]
 '
 ]

@@ -274,6 +274,16 @@ StBaselinerReleasePresenterTest >> testSelectingAProjectShowsItsState [
 	self assert: (presenter detailsText text includesSubstring: 'Root')
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testTheActionsOfSeveralFindingsOfAProjectAreListedOnce [
+
+	self useTreeWithZorkOn: 'github://pharo-contributions/Zork:master/src'.
+	self
+		assert: (self findingActionNamesOf: 'Zork')
+		equals:
+		#( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' 'Remove the source folder ''src'' from the repository of ''Zork''' )
+]
+
 { #category : 'tests' }
 StBaselinerReleasePresenterTest >> testTheChildrenOfAProjectAreItsDependencies [
 
@@ -459,6 +469,13 @@ StBaselinerReleasePresenterTest >> textsOf: aNode [
 StBaselinerReleasePresenterTest >> useTreeWithAProjectOnABranch [
 	"Root pins Clap, whose baseline makes Zork follow the branch master: Zork is not supported, and the Baseliner finds Zork unpinned in the baseline of Clap"
 
+	self useTreeWithZorkOn: 'github://pharo-contributions/Zork:master'
+]
+
+{ #category : 'helpers' }
+StBaselinerReleasePresenterTest >> useTreeWithZorkOn: aRepository [
+	"Root pins Clap, whose baseline loads Zork from aRepository"
+
 	| access rootDeclarations |
 	access := BslRecordedRepositoryAccess new.
 	access repository: 'github://pharo-contributions/Zork' commits: #( 'First' ).
@@ -466,7 +483,7 @@ StBaselinerReleasePresenterTest >> useTreeWithAProjectOnABranch [
 		demoRecord: 'Clap'
 		in: access
 		commits: #( 'First' )
-		declaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://pharo-contributions/Zork:master/src'' ].'.
+		declaring: ('spec baseline: ''Zork'' with: [ spec repository: ''{1}'' ].' format: { aRepository }).
 	rootDeclarations := BslReleaseTree demoPin: 'Clap' at: 'v1.0.0'.
 	BslReleaseTree
 		demoRecord: 'Root'

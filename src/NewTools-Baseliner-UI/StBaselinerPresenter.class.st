@@ -16,7 +16,7 @@ StBaselinerPresenter exampleBaseliner
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The baseline is validated under all the profiles at once, but only the findings concerning the profile shown in the tree are listed (their Profiles column says which other profiles they concern); choosing another profile lists its findings without validating again.
 - The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element; it is absent for a baseline read from a file and not loaded. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags. The menu of a missing doit also defines the method: the system browser opens on the baseline class of the image, on a new method with the selector and its arguments, not compiled (`openMethodTemplate:in:`).
-- ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`). They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children. These projects belong to other baselines: they are shown and browsed, never changed.
+- ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`), in the style `baselinerDependency` (shaded): they cannot be edited here. My colors are styles that `StBaselinerStyleContributor` adds to the Pharo application. They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children. These projects belong to other baselines: they are shown and browsed, never changed.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
 
 ## Usage
@@ -264,6 +264,14 @@ StBaselinerPresenter >> applyTransformation: aTransformation [
 	changes ifNotEmpty: [ sourceCode text: (self model sourceOf: changes first selector) ]
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> backgroundColorOf: anItem [
+	"The background of anItem in the tree: that of the style baselinerDependency for a project of another baseline (Dependents), which cannot be edited here; nil (the usual one) for the elements of the baseline"
+
+	(self isDependency: anItem) ifFalse: [ ^ nil ].
+	^ self dependencyBackgroundColor
+]
+
 { #category : 'private - browsing' }
 StBaselinerPresenter >> baselineClassNamed: aSymbol [
 	"The BaselineOf class named aSymbol in my baseline environment, nil when it has none"
@@ -334,9 +342,9 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 
 { #category : 'private - tree' }
 StBaselinerPresenter >> changedColor [
-	"Orange reads on light and dark themes alike"
+	"The color of the style baselinerChanged; nil when my application has no such style"
 
-	^ Color orange
+	^ (self drawStyleNamed: 'baselinerChanged') ifNotNil: [ :draw | draw color ]
 ]
 
 { #category : 'accessing' }
@@ -499,6 +507,13 @@ StBaselinerPresenter >> defineMethodActionsFor: aFinding [
 		  -> [ self openMethodTemplate: (self methodTemplateFor: each) in: baselineClass ] ]
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> dependencyBackgroundColor [
+	"The background of the style baselinerDependency; nil when my application has no such style"
+
+	^ (self drawStyleNamed: 'baselinerDependency') ifNotNil: [ :draw | draw backgroundColor ]
+]
+
 { #category : 'private - dependents' }
 StBaselinerPresenter >> dependencyNodeOf: aProjectSpec [
 	"The node reading, from the image, the dependencies of the project aProjectSpec of my baseline, under the profile shown. Kept until the profile, the document or the environment changes"
@@ -575,6 +590,15 @@ StBaselinerPresenter >> documentToRelease [
 	^ self model hasUnsavedChanges
 		  ifTrue: [ nil ]
 		  ifFalse: [ self model ]
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> drawStyleNamed: aString [
+	"The drawing properties of the style class aString in the stylesheet of my application (StBaselinerStyleContributor adds mine to the Pharo application); nil when it has none. A tree cannot style its rows: its color blocks read them"
+
+	| styleClass |
+	styleClass := self application styleSheet flattenClasses detect: [ :each | each fullName = aString ] ifNone: [ ^ nil ].
+	^ styleClass properties detect: [ :each | each class == SpDrawStyle ] ifNone: [ nil ]
 ]
 
 { #category : 'actions' }
@@ -745,12 +769,13 @@ StBaselinerPresenter >> initializePresenters [
 	dependentsCheckBox := self newCheckBox
 		                      label: 'Dependents';
 		                      help:
-			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively';
+			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively. They are shaded: they cannot be edited here';
 		                      yourself.
 	elementTree := self newTree
 		               display: [ :each | self labelOf: each ];
 		               displayIcon: [ :each | self iconOf: each ];
 		               displayColor: [ :each | self colorOf: each ];
+		               displayBackgroundColor: [ :each | self backgroundColorOf: each ];
 		               children: [ :each | self childrenOf: each ];
 		               contextMenu: [ self elementMenu ];
 		               yourself.

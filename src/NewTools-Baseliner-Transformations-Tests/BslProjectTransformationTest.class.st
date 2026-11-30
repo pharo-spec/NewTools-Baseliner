@@ -147,6 +147,35 @@ BslProjectTransformationTest >> testRemovingRepositoryPathsWithoutAnyIsRefused [
 	self assertRefused: BslRemoveRepositoryPaths new
 ]
 
+{ #category : 'tests - repository paths' }
+BslProjectTransformationTest >> testRemovingTheFolderOfACopyChangesTheProjectItCopies [
+
+	document := self documentDeclaring:
+		            #( 'spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:v2.0.0/src'' ].'
+		               'spec project: ''Bloc Tests'' copyFrom: ''Bloc'' with: [ spec loads: #( ''Tests'' ) ].' ).
+	document apply: (BslRemoveRepositoryPath project: 'Bloc Tests' repository: 'github://pharo-graphics/Bloc:v2.0.0/src').
+	self assert: ((document sourceOf: #baseline:) includesSubstring: 'spec repository: ''github://pharo-graphics/Bloc:v2.0.0'' ]')
+]
+
+{ #category : 'tests - repository paths' }
+BslProjectTransformationTest >> testRemovingTheFolderOfARepository [
+
+	document := self documentDeclaring:
+		            #( 'spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:v2.0.0/src'' ].' ).
+	document apply: (BslRemoveRepositoryPath project: 'Bloc' repository: 'github://pharo-graphics/Bloc:v2.0.0/src').
+	self assert: ((document sourceOf: #baseline:) includesSubstring: 'spec repository: ''github://pharo-graphics/Bloc:v2.0.0'' ]')
+]
+
+{ #category : 'tests - errors' }
+BslProjectTransformationTest >> testRemovingTheFolderOfARepositoryWithoutFolderIsRefused [
+
+	document := self documentDeclaring:
+		            #( 'spec baseline: ''Bloc'' with: [ spec repository: ''github://pharo-graphics/Bloc:v2.0.0'' ].' ).
+	self
+		should: [ document apply: (BslRemoveRepositoryPath project: 'Bloc' repository: 'github://pharo-graphics/Bloc:v2.0.0') ]
+		raise: BslTransformationRefused
+]
+
 { #category : 'tests' }
 BslProjectTransformationTest >> testSetNoLoadsRemovesThem [
 
@@ -224,4 +253,12 @@ BslProjectTransformationTest >> testTheDescriptionOfARemovalOfALoadDoIt [
 	self
 		assert: (BslRemoveLoadDoIt post: #registerTools of: 'UI') description
 		equals: 'Remove the post load doit #registerTools of ''UI'''
+]
+
+{ #category : 'tests - repository paths' }
+BslProjectTransformationTest >> testTheDescriptionOfRemovingTheFolderOfARepository [
+
+	self
+		assert: (BslRemoveRepositoryPath project: 'Bloc' repository: 'github://pharo-graphics/Bloc:v2.0.0/src') description
+		equals: 'Remove the source folder ''src'' from the repository of ''Bloc'''
 ]
