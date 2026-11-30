@@ -88,6 +88,12 @@ StBaselinerPresenterTest >> menuItemNames [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> missingDoItFinding [
+
+	^ presenter findingTable items detect: [ :each | each kind = #missingDoIt ]
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> openReleaserOf: aName [
 	"Open the releaser of the project aName, and answer it once closed; nil when none opens"
 
@@ -304,6 +310,12 @@ StBaselinerPresenterTest >> testActivatingAProjectOpensItsReleaser [
 	[ self assert: releases size equals: 1 ] ensure: [ releases do: [ :each | each close ] ]
 ]
 
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testAllIsCheckedAtFirst [
+
+	self assert: presenter allCheckBox state
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testAnActionAsksWhatItNeeds [
 
@@ -396,6 +408,15 @@ StBaselinerPresenterTest >> testChangingTheTagPinsTheChosenTag [
 	self recordClapTags.
 	presenter applyTransformation: (self chooseTag: 'v1.3.0').
 	self assert: (self elementNamed: 'Clap') referencedSpec repositoryDescriptions asArray equals: #( 'github://o/clap:v1.3.0/src' )
+]
+
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testCheckingAllAgainShowsEveryFinding [
+
+	presenter selectElementNamed: 'Clap'.
+	presenter allCheckBox state: false.
+	presenter allCheckBox state: true.
+	self assert: self findingKinds equals: #( #undeclaredName )
 ]
 
 { #category : 'tests - dependents' }
@@ -745,6 +766,16 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 		equals: #( 'Set the repository...' 'Change the tag...' 'Groups to load...' 'Remove the project' )
 ]
 
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testTheAllCheckBoxIsRightOfTheSummary [
+
+	| findingsColumn |
+	findingsColumn := presenter layout children second children second.
+	self assert: (findingsColumn children first children collect: [ :each | each ] as: Array) equals: {
+		presenter summaryLabel.
+		presenter allCheckBox }
+]
+
 { #category : 'tests - browsing' }
 StBaselinerPresenterTest >> testTheBaselineClassOfTheImageIsTheClassNamedLikeTheBaseline [
 
@@ -900,6 +931,24 @@ StBaselinerPresenterTest >> testTheMenuOfALoadedProjectEditsItsBaseline [
 	self useLoadedClapDeclaring: 'spec package: ''Clap-Core'''.
 	self selectElement: 'Clap'.
 	self assert: (self menuItemNames includes: 'Edit baseline')
+]
+
+{ #category : 'tests - doits' }
+StBaselinerPresenterTest >> testTheMenuOfAMissingDoItOfABaselineNotLoadedOnlyRemovesIt [
+
+	presenter model: (self documentWithBaseline: 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ]').
+	self
+		assert: (self findingMenuItemNames: self missingDoItFinding)
+		equals: #( 'Remove the post load doit #registerTools of ''UI''' )
+]
+
+{ #category : 'tests - doits' }
+StBaselinerPresenterTest >> testTheMenuOfAMissingDoItRemovesItOrDefinesTheMethod [
+
+	self useLoadedBaselineDeclaring: 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ]'.
+	self
+		assert: (self findingMenuItemNames: self missingDoItFinding)
+		equals: #( 'Remove the post load doit #registerTools of ''UI''' 'Define the method #registerTools' )
 ]
 
 { #category : 'tests - edit baseline' }
@@ -1064,6 +1113,26 @@ StBaselinerPresenterTest >> testTheSummarySaysTheLevel [
 	self assert: (presenter summaryLabel label endsWith: '(level 2: the baseline and the code)')
 ]
 
+{ #category : 'tests - doits' }
+StBaselinerPresenterTest >> testTheTemplateOfADoItWithArgumentsNamesThem [
+
+	self
+		assert: (presenter methodTemplateFor: (BslRemoveLoadDoIt pre: #prepare:package: of: 'UI'))
+		equals: 'prepare: loader package: packageSpec
+	"Run by Metacello before loading ''UI''"
+
+	' withCRs
+]
+
+{ #category : 'tests - doits' }
+StBaselinerPresenterTest >> testTheTemplateOfAUnaryDoIt [
+
+	self assert: (presenter methodTemplateFor: (BslRemoveLoadDoIt post: #registerTools of: 'UI')) equals: 'registerTools
+	"Run by Metacello after loading ''UI''"
+
+	' withCRs
+]
+
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testTheTitleMarksUnsavedChanges [
 
@@ -1136,6 +1205,37 @@ StBaselinerPresenterTest >> testUpdatingTheCloneOfTheProjectOfAFindingFetchesIt 
 	self useBaselineWithAnUnpinnedClap.
 	presenter updateCloneOf: (presenter projectOfFinding: self unpinnedFinding).
 	self assert: (presenter repositoryAccess fetches includes: 'github://o/clap')
+]
+
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testWithAllTheFindingsOfEveryElementAreShown [
+
+	presenter selectElementNamed: 'Clap'.
+	self assert: self findingKinds equals: #( #undeclaredName )
+]
+
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testWithoutAllOnlyTheFindingsOfTheSelectedElementAreShown [
+
+	presenter selectElementNamed: 'Clap'.
+	presenter allCheckBox state: false.
+	self assert: presenter findingTable items isEmpty
+]
+
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testWithoutAllSelectingAnElementShowsItsFindings [
+
+	presenter allCheckBox state: false.
+	presenter selectElementNamed: 'UI'.
+	self assert: self findingKinds equals: #( #undeclaredName )
+]
+
+{ #category : 'tests - all findings' }
+StBaselinerPresenterTest >> testWithoutAllTheSummaryCountsTheFindingsShown [
+
+	presenter selectElementNamed: 'Clap'.
+	presenter allCheckBox state: false.
+	self assert: (presenter summaryLabel label beginsWith: 'No finding')
 ]
 
 { #category : 'tests - unsaved changes' }
@@ -1214,6 +1314,17 @@ StBaselinerPresenterTest >> useDocumentOnFile [
 	"Look at a document on a Tonel file, which can be saved, instead of one given as text"
 
 	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnFileWithBaseline: self declarations)
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useLoadedBaselineDeclaring: aString [
+	"Show the baseline of Clap, loaded in a private environment, declaring aString"
+
+	| environment |
+	environment := self newBaselineEnvironment.
+	self baseline: 'Clap' declaring: aString in: environment.
+	presenter baselineEnvironment: environment.
+	presenter model: (BslBaselineDocument onClass: (environment at: #BaselineOfClap))
 ]
 
 { #category : 'helpers' }

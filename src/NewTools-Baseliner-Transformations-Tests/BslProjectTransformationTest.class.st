@@ -63,6 +63,71 @@ BslProjectTransformationTest >> testRemoveRepositoryPaths [
 		   'spec baseline: ''D'' with: [ spec repository: ''filetree:///tmp/d/src'' ].' )
 ]
 
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveTheBaselineDoItKeepsTheSameDoItOfAPackage [
+
+	document := self documentDeclaring:
+		            #( 'spec postLoadDoIt: #registerTools.' 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ].' ).
+	self
+		assert: (BslRemoveLoadDoIt post: #registerTools of: document baselineClassName)
+		gives: #( 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ].' )
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveTheDoItOfOnePackageKeepsTheSameDoItOfAnother [
+
+	document := self documentDeclaring:
+		            #( 'spec package: ''Core'' with: [ spec requires: #( ''UI'' ); postLoadDoIt: #registerTools ].'
+		               'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ].' ).
+	self
+		assert: (BslRemoveLoadDoIt post: #registerTools of: 'Core')
+		gives:
+		#( 'spec package: ''Core'' with: [ spec requires: #( ''UI'' ) ].' 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ].' )
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveTheOnlyDoItOfTheBaselineKeepsItsForBlock [
+
+	| original |
+	document := self documentDeclaring: #( 'spec postLoadDoIt: #registerTools.' ).
+	original := document sourceOf: #baseline:.
+	document apply: (BslRemoveLoadDoIt post: #registerTools of: document baselineClassName).
+	self assert: ((document sourceOf: #baseline:) includesSubstring: 'spec for: #common do: [').
+	self deny: ((document sourceOf: #baseline:) includesSubstring: 'registerTools').
+	document undo.
+	self assert: (document sourceOf: #baseline:) equals: original
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveTheOnlyMessageOfABlockRemovesTheBlock [
+
+	document := self documentDeclaring: #( 'spec package: ''UI'' with: [ spec postLoadDoIt: #registerTools ].' ).
+	self assert: (BslRemoveLoadDoIt post: #registerTools of: 'UI') gives: #( 'spec package: ''UI''.' )
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveThePostLoadDoItOfAPackage [
+
+	document := self documentDeclaring:
+		            #( 'spec package: ''Core''.' 'spec package: ''UI'' with: [ spec requires: #( ''Core'' ); postLoadDoIt: #registerTools ].' ).
+	self
+		assert: (BslRemoveLoadDoIt post: #registerTools of: 'UI')
+		gives: #( 'spec package: ''Core''.' 'spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ].' )
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testRemoveThePreLoadDoItOfTheBaseline [
+
+	document := self documentDeclaring: #( 'spec preLoadDoIt: #prepare.' 'spec package: ''Core''.' ).
+	self assert: (BslRemoveLoadDoIt pre: #prepare of: document baselineClassName) gives: #( 'spec package: ''Core''.' )
+]
+
+{ #category : 'tests - errors' }
+BslProjectTransformationTest >> testRemovingALoadDoItNotSentIsRefused [
+
+	self assertRefused: (BslRemoveLoadDoIt post: #registerTools of: 'UI')
+]
+
 { #category : 'tests - errors' }
 BslProjectTransformationTest >> testRemovingAPackageAsAProjectIsRefused [
 
@@ -151,4 +216,12 @@ BslProjectTransformationTest >> testSetTheRepositoryOfACopyOfACopyChangesTheRepo
 BslProjectTransformationTest >> testSettingTheRepositoryOfAnUndeclaredProjectIsRefused [
 
 	self assertRefused: (BslSetProjectRepository project: 'Bloc' repository: 'github://pharo-graphics/Bloc:v2.0.0/src')
+]
+
+{ #category : 'tests - doits' }
+BslProjectTransformationTest >> testTheDescriptionOfARemovalOfALoadDoIt [
+
+	self
+		assert: (BslRemoveLoadDoIt post: #registerTools of: 'UI') description
+		equals: 'Remove the post load doit #registerTools of ''UI'''
 ]

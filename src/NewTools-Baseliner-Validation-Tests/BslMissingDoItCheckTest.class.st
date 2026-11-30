@@ -44,6 +44,16 @@ BslMissingDoItCheckTest >> testAMissingDoItOfAPackageIsAnError [
 ]
 
 { #category : 'tests' }
+BslMissingDoItCheckTest >> testAMissingDoItOfAPackageOffersToRemoveIt [
+
+	| findings |
+	findings := self findingsOfKind: #missingDoIt inBaseline: 'spec package: ''A'' with: [ spec postLoadDoIt: #afterLoad ]'.
+	self
+		assert: (findings first fixes collect: [ :each | each description ] as: Array)
+		equals: #( 'Remove the post load doit #afterLoad of ''A''' )
+]
+
+{ #category : 'tests' }
 BslMissingDoItCheckTest >> testAMissingDoItOfAProjectIsAnError [
 
 	self
@@ -64,10 +74,30 @@ BslMissingDoItCheckTest >> testAMissingDoItOfTheBaselineIsAnError [
 		equals: #( 'The pre load doit #beforeAll of ''BaselineOfProbe'' is not a method of the baseline' )
 ]
 
+{ #category : 'tests' }
+BslMissingDoItCheckTest >> testAMissingDoItOfTheBaselineOffersToRemoveIt [
+
+	| findings |
+	findings := self findingsOfKind: #missingDoIt inBaseline: 'spec preLoadDoIt: #beforeAll. spec package: ''A'''.
+	self
+		assert: (findings first fixes collect: [ :each | each description ] as: Array)
+		equals: #( 'Remove the pre load doit #beforeAll of ''BaselineOfProbe''' )
+]
+
 { #category : 'tests - class comment' }
 BslMissingDoItCheckTest >> testTheExampleOfTheClassComment [
 
 	self
 		assert: (self demoTextsOf: BslMissingDoItCheck)
 		equals: #( 'The post load doit #registerTools of ''UI'' is not a method of the baseline' )
+]
+
+{ #category : 'tests' }
+BslMissingDoItCheckTest >> testTheRemovalOfAMissingDoItApplies [
+
+	| document findings |
+	document := self documentWithBaseline: 'spec package: ''A'' with: [ spec postLoadDoIt: #afterLoad ]'.
+	findings := self findingsOfKind: #missingDoIt in: document.
+	document apply: findings first fixes first.
+	self assert: (self findingsOfKind: #missingDoIt in: document) isEmpty
 ]

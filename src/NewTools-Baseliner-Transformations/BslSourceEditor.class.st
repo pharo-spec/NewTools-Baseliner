@@ -393,6 +393,32 @@ BslSourceEditor >> remove: aName fromList: aListNode in: aSelector [
 ]
 
 { #category : 'editing' }
+BslSourceEditor >> removeDeclarationMessage: aMessageNode in: aSelector [
+	"Remove aMessageNode, a message sent to the spec in the block of a declaration; when it is the only statement of that block, remove the block too (with: [ ... ]), so that the declaration becomes its short form"
+
+	| statement block declaration |
+	statement := aMessageNode parent isCascade
+		             ifTrue: [ aMessageNode parent ]
+		             ifFalse: [ aMessageNode ].
+	block := statement parent parent.
+	declaration := block parent.
+	(statement == aMessageNode and: [
+		 block isBlock and: [
+			 block body statements size = 1 and: [
+				 declaration isMessage and: [ declaration arguments size = 2 and: [ declaration arguments last == block ] ] ] ] ]) ifFalse: [
+		^ self removeMessage: aMessageNode in: aSelector ].
+	self
+		replaceFrom: (self keywordStartOf: declaration)
+		to: declaration stop
+		in: aSelector
+		with: (String streamContents: [ :stream |
+			 stream
+				 nextPutAll: declaration selector keywords first;
+				 space;
+				 nextPutAll: (self textOf: declaration arguments first in: aSelector) ])
+]
+
+{ #category : 'editing' }
 BslSourceEditor >> removeFrom: aStart to: aStop in: aSelector [
 
 	self
@@ -429,29 +455,8 @@ BslSourceEditor >> removeName: aName fromList: aListNode in: aSelector [
 	| message |
 	message := aListNode parent.
 	(message selector = #requires: and: [ (self namesIn: aListNode) size = 1 ]) ifTrue: [
-		^ self removeRequirementMessage: message in: aSelector ].
+		^ self removeDeclarationMessage: message in: aSelector ].
 	self remove: aName fromList: aListNode in: aSelector
-]
-
-{ #category : 'editing - lists' }
-BslSourceEditor >> removeRequirementMessage: aMessageNode in: aSelector [
-
-	| statement block declaration |
-	statement := aMessageNode parent isCascade
-		             ifTrue: [ aMessageNode parent ]
-		             ifFalse: [ aMessageNode ].
-	block := statement parent parent.
-	declaration := block parent.
-	(statement == aMessageNode and: [
-		 block isBlock and: [
-			 block body statements size = 1 and: [
-				 declaration isMessage and: [ declaration arguments size = 2 and: [ declaration arguments last == block ] ] ] ] ]) ifFalse: [
-		^ self removeMessage: aMessageNode in: aSelector ].
-	self
-		replaceFrom: (self keywordStartOf: declaration)
-		to: declaration stop
-		in: aSelector
-		with: declaration selector keywords first , ' ' , (self textOf: declaration arguments first in: aSelector)
 ]
 
 { #category : 'private - removals' }

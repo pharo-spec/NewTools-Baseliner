@@ -91,15 +91,21 @@ BslTonelFileOrigin >> save: aCollectionOfChanges of: aDocument [
 	className := aDocument baselineClassName.
 	aCollectionOfChanges do: [ :each |
 		| old |
-		old := self tonelTextOf: each selector source: each oldSource className: className newLine: newLine.
+		old := self
+			       tonelTextOf: each selector
+			       source: each oldSource
+			       className: className
+			       newLine: newLine.
 		(contents allRangesOfSubstring: old) size = 1 ifFalse: [
 			BslCannotSave signal: ('{1}>>{2} changed in {3} since it was read: open the baseline again' format: {
-					 className.
-					 each selector.
-					 file basename }) ].
-		contents := contents
-			            copyReplaceAll: old
-			            with: (self tonelTextOf: each selector source: each newSource className: className newLine: newLine) ].
+				 className.
+				 each selector.
+				 file basename }) ].
+		contents := contents copyReplaceAll: old with: (self
+			             tonelTextOf: each selector
+			             source: each newSource
+			             className: className
+			             newLine: newLine) ].
 	file ensureDelete.
 	file writeStreamDo: [ :stream | stream nextPutAll: contents ]
 ]

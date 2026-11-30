@@ -53,8 +53,11 @@ BslClassOrigin >> canSave [
 { #category : 'private - saving' }
 BslClassOrigin >> checkUnchanged: aChange [
 
-	((baselineClass includesSelector: aChange selector) and: [ (baselineClass >> aChange selector) sourceCode lines = aChange oldSource lines ])
-		ifFalse: [ BslCannotSave signal: ('{1}>>{2} changed since it was read: open the baseline again' format: { baselineClass name. aChange selector }) ]
+	((baselineClass includesSelector: aChange selector) and: [
+		 (baselineClass >> aChange selector) sourceCode lines = aChange oldSource lines ]) ifFalse: [
+			BslCannotSave signal: ('{1}>>{2} changed since it was read: open the baseline again' format: {
+				 baselineClass name.
+				 aChange selector }) ]
 ]
 
 { #category : 'saving' }

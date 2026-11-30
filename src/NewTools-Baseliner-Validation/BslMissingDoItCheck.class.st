@@ -11,7 +11,7 @@ spec package: 'UI' with: [ spec postLoadDoIt: #registerTools ]
 
 I report `The post load doit #registerTools of 'UI' is not a method of the baseline`.
 
-The fix is to add the method to the baseline, or to correct the selector.
+My finding has a fix removing the doit (`BslRemoveLoadDoIt`), for a hook that is not needed. The Baseliner also offers to define the method: it opens the code browser on the baseline class with the selector and its arguments, not compiled (`StBaselinerPresenter>>defineMethodActionsFor:`). Correcting the selector is left to the user.
 
 ## Examples
 
@@ -50,17 +50,20 @@ BslMissingDoItCheck >> check: aValidationContext [
 
 { #category : 'checking' }
 BslMissingDoItCheck >> checkDoItsOf: aSpec named: aString in: aValidationContext [
+	"Report each doit of aSpec, the package or project aString or the baseline itself, that the baseline class does not understand; the fix removes it"
 
 	{
 		('pre' -> aSpec preLoadDoIt value).
 		('post' -> aSpec postLoadDoIt value) }
 		select: [ :each | each value isNotNil and: [ (aValidationContext document baselineClass canUnderstand: each value) not ] ]
 		thenDo: [ :each |
-			aValidationContext add: (BslFinding
-				 errorKind: #missingDoIt
-				 subject: aString
-				 text: ('The {1} load doit #{2} of ''{3}'' is not a method of the baseline' format: {
-					  each key.
-					  each value.
-					  aString })) ]
+			aValidationContext add: ((BslFinding
+				  errorKind: #missingDoIt
+				  subject: aString
+				  text: ('The {1} load doit #{2} of ''{3}'' is not a method of the baseline' format: {
+					   each key.
+					   each value.
+					   aString }))
+					 addFix: (BslRemoveLoadDoIt moment: each key doIt: each value of: aString);
+					 yourself) ]
 ]
