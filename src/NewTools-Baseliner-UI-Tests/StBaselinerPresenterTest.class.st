@@ -54,6 +54,16 @@ StBaselinerPresenterTest >> declarations [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> detailLinesAfter: aString count: anInteger [
+
+	| lines index |
+	lines := presenter detailsText text asString lines.
+	index := lines indexOf: aString.
+	index = 0 ifTrue: [ ^ #(  ) ].
+	^ (lines copyFrom: index + 1 to: (index + anInteger min: lines size)) asArray
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> elementNamed: aName [
 
 	^ (#( #projects #packages #groups ) flatCollect: [ :each | presenter elementsIn: each ]) detect: [ :each | each name = aName ]
@@ -262,6 +272,14 @@ StBaselinerPresenterTest >> testAFindingWithoutFixDoesNotShowOne [
 	self deny: (presenter hasFix: (presenter findingTable items detect: [ :each | each kind = #projectWithoutRepository ]))
 ]
 
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testAGroupIncludingTheSelectionIsBold [
+
+	self useGraphGenerators.
+	self selectElement: 'Generators'.
+	self assert: (presenter elementTree displayBold value: (self elementNamed: 'GraphGenerators'))
+]
+
 { #category : 'tests - tree' }
 StBaselinerPresenterTest >> testAPackageShowsNoVersion [
 
@@ -300,6 +318,20 @@ StBaselinerPresenterTest >> testAProjectShowsItsBranch [
 StBaselinerPresenterTest >> testAProjectShowsItsVersion [
 
 	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testAProjectWhoseBaselineIsLoadedIsNotMarkedWithoutDependents [
+
+	self useLoadedClapDeclaring: ''.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testAProjectWhoseBaselineIsNotLoadedIsMarkedWithoutDependents [
+
+	presenter baselineEnvironment: self newBaselineEnvironment.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0) [not loaded]'
 ]
 
 { #category : 'tests - tree' }
@@ -722,6 +754,14 @@ StBaselinerPresenterTest >> testSelectingAFindingShowsItsLocation [
 	self assert: presenter sourceCode selectionInterval equals: finding location interval
 ]
 
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingAPackageNobodyNeedsShowsNoRequirers [
+
+	self useGraphGenerators.
+	self selectElement: 'Generators-Tests'.
+	self deny: (presenter detailsText text asString includesSubstring: 'required by')
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testSelectingAPackageShowsItsDetails [
 
@@ -749,6 +789,26 @@ StBaselinerPresenterTest >> testSelectingAProjectShowsItsRepository [
 
 	self selectElement: 'Clap'.
 	self assert: (presenter detailsText text asString includesSubstring: 'github://o/clap:v1.0.0')
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingAProjectShowsTheGroupsLoadingIt [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self
+		assert: (self detailLinesAfter: 'loaded by the groups:' count: 2)
+		equals: #( '  GraphGenerators → Generators' '  full → GraphGenerators → Generators' )
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingAProjectShowsThePackagesRequiringIt [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self
+		assert: (self detailLinesAfter: 'required by:' count: 3)
+		equals: #( '  Generators (requires it)' '  Generators-Examples → Generators' '  Generators-Tests → Generators' )
 ]
 
 { #category : 'tests' }
@@ -876,6 +936,24 @@ StBaselinerPresenterTest >> testTheDefaultIsSelectedWhenTheSelectedElementGoesAw
 	self assert: presenter elementTree selectedItem name equals: 'Clap'
 ]
 
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheDirectRequirersOfTheSelectionAreBold [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self assert: (presenter elementTree displayBold value: (self elementNamed: 'Generators')).
+	self deny: (presenter elementTree displayBold value: (self elementNamed: 'Generators-Tests'))
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheElementsNotNeedingTheSelectionAreNotHighlighted [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self deny: (presenter elementTree displayBold value: (self elementNamed: 'Graph')).
+	self deny: (presenter elementTree displayItalic value: (self elementNamed: 'Graph'))
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheErrorsComeFirst [
 
@@ -917,6 +995,16 @@ StBaselinerPresenterTest >> testTheFirstProjectIsStillSelectedOnceTheWindowIsOpe
 	| window |
 	window := presenter open.
 	[ self assert: presenter elementTree selectedItem name equals: 'Clap' ] ensure: [ window close ]
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheIndirectRequirersOfTheSelectionAreItalic [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self assert: (presenter elementTree displayItalic value: (self elementNamed: 'Generators-Tests')).
+	self assert: (presenter elementTree displayItalic value: (self elementNamed: 'full')).
+	self deny: (presenter elementTree displayItalic value: (self elementNamed: 'Generators'))
 ]
 
 { #category : 'tests - browsing' }
@@ -1288,13 +1376,6 @@ StBaselinerPresenterTest >> testWithoutDependentsAProjectHasNoChildren [
 ]
 
 { #category : 'tests - dependents' }
-StBaselinerPresenterTest >> testWithoutDependentsAProjectIsNotMarked [
-
-	presenter baselineEnvironment: self newBaselineEnvironment.
-	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
-]
-
-{ #category : 'tests - dependents' }
 StBaselinerPresenterTest >> testWithoutDependentsTheProjectsAreNotExpanded [
 
 	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
@@ -1349,6 +1430,22 @@ StBaselinerPresenterTest >> useDocumentOnFile [
 	"Look at a document on a Tonel file, which can be saved, instead of one given as text"
 
 	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnFileWithBaseline: self declarations)
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useGraphGenerators [
+	"A project, a package requiring it, two packages requiring that one, a package not needing the project, and groups loading them"
+
+	presenter model:
+		(self documentWithBaseline: 'spec baseline: ''PolyMath'' with: [ spec repository: ''github://o/polymath:v1.0.0'' ].
+		spec package: ''Graph''.
+		spec package: ''Generators'' with: [ spec requires: #( ''Graph'' ''PolyMath'' ) ].
+		spec package: ''Generators-Tests'' with: [ spec requires: #( ''Generators'' ) ].
+		spec package: ''Generators-Examples'' with: [ spec requires: #( ''Generators'' ) ].
+		spec group: ''Core'' with: #( ''Graph'' ).
+		spec group: ''GraphGenerators'' with: #( ''Generators'' ).
+		spec group: ''full'' with: #( ''Core'' ''GraphGenerators'' ).
+		spec group: ''default'' with: #( ''Core'' )')
 ]
 
 { #category : 'helpers' }

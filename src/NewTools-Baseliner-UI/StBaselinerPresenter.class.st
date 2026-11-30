@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. The details of the selected element also say which packages and projects require it (directly, or through which others) and which groups load it (`BslRequirementGraph`); in the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -16,7 +16,7 @@ StBaselinerPresenter exampleBaseliner
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The baseline is validated under all the profiles at once, but only the findings concerning the profile shown in the tree are listed (their Profiles column says which other profiles they concern); choosing another profile lists its findings without validating again.
 - The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element; it is absent for a baseline read from a file and not loaded. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags. The menu of a missing doit also defines the method: the system browser opens on the baseline class of the image, on a new method with the selector and its arguments, not compiled (`openMethodTemplate:in:`).
-- ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`), in the style `baselinerDependency` (shaded): they cannot be edited here. My colors are styles that `StBaselinerStyleContributor` adds to the Pharo application. They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children. These projects belong to other baselines: they are shown and browsed, never changed.
+- ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`), in the style `baselinerDependency` (shaded): they cannot be edited here. My colors are styles that `StBaselinerStyleContributor` adds to the Pharo application. They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children; `[not loaded]` is shown even without Dependents, since such a project has no ""Edit baseline"" either. These projects belong to other baselines: they are shown and browsed, never changed.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
 
 ## Usage
@@ -54,7 +54,9 @@ Class {
 		'baselineEnvironment',
 		'dependencyNodes',
 		'dependentsCheckBox',
-		'allCheckBox'
+		'allCheckBox',
+		'requirementGraph',
+		'requirerLengths'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -321,6 +323,14 @@ StBaselinerPresenter >> categories [
 	^ #( #projects #packages #groups )
 ]
 
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> chainLengthOfRequirer: anItem [
+	"The length of the chain from anItem to the element selected in the tree when anItem needs it (2 when it names it), nil otherwise"
+
+	(anItem isString or: [ self isDependency: anItem ]) ifTrue: [ ^ nil ].
+	^ self requirerLengths at: anItem name ifAbsent: [ nil ]
+]
+
 { #category : 'private - menus' }
 StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 	"The transformation pinning the project aSpec to a tag chosen among the most recent of its repository, or nil when the user cancels or its repository has no tags to offer"
@@ -426,7 +436,9 @@ StBaselinerPresenter >> connectPresenters [
 	codeCheckBox whenChangedDo: [ self validateBaseline ].
 	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
 	allCheckBox whenChangedDo: [ self showFindings ].
-	elementTree whenSelectedItemChangedDo: [ :each | self showElement: each ].
+	elementTree whenSelectedItemChangedDo: [ :each |
+		self showElement: each.
+		self showRequirersOfSelection ].
 	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
 	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
@@ -535,7 +547,7 @@ StBaselinerPresenter >> dependentsCheckBox [
 
 { #category : 'private - details' }
 StBaselinerPresenter >> describe: aSpec [
-	"What the baseline says of aSpec under the profile shown, and where"
+	"What the baseline says of aSpec under the profile shown, and where; then the elements needing it"
 
 	^ String streamContents: [ :stream |
 		  stream
@@ -556,7 +568,8 @@ StBaselinerPresenter >> describe: aSpec [
 				  nextPutAll: ' (for: ';
 				  nextPutAll: (' > ' join: (each attributeLevels collect: [ :level | ' ' join: level ]));
 				  nextPutAll: ')';
-				  cr ] ]
+				  cr ].
+		  self printRequirersOf: aSpec on: stream ]
 ]
 
 { #category : 'accessing - presenters' }
@@ -771,14 +784,7 @@ StBaselinerPresenter >> initializePresenters [
 		                      help:
 			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively. They are shaded: they cannot be edited here';
 		                      yourself.
-	elementTree := self newTree
-		               display: [ :each | self labelOf: each ];
-		               displayIcon: [ :each | self iconOf: each ];
-		               displayColor: [ :each | self colorOf: each ];
-		               displayBackgroundColor: [ :each | self backgroundColorOf: each ];
-		               children: [ :each | self childrenOf: each ];
-		               contextMenu: [ self elementMenu ];
-		               yourself.
+	elementTree := self newElementTree.
 	detailsText := self newText
 		               beNotEditable;
 		               yourself.
@@ -871,6 +877,20 @@ StBaselinerPresenter >> isDependency: anItem [
 	^ anItem class == BslDependencyNode
 ]
 
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> isDirectRequirer: anItem [
+	"Whether anItem names the element selected in the tree in its requires: (or in its members, for a group): bold in the tree"
+
+	^ (self chainLengthOfRequirer: anItem) = 2
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> isIndirectRequirer: anItem [
+	"Whether anItem needs the element selected in the tree only through other elements: italic in the tree"
+
+	^ (self chainLengthOfRequirer: anItem) ifNil: [ false ] ifNotNil: [ :length | length > 2 ]
+]
+
 { #category : 'private - menus' }
 StBaselinerPresenter >> isReleasable: anItem [
 	"Whether anItem is a project of my baseline, which the releaser can release"
@@ -888,7 +908,7 @@ StBaselinerPresenter >> kindOf: aSpec [
 
 { #category : 'private - tree' }
 StBaselinerPresenter >> labelOf: anItem [
-	"Its name; for a project, followed by the version or branch its repository names, to spot it at once, and when Dependents is checked, by why its dependencies cannot be shown; followed by * when its declaration changed since the baseline was read or saved"
+	"Its name; for a project, followed by the version or branch its repository names, to spot it at once, and by why its dependencies cannot be shown (its baseline is not loaded in the image; when Dependents is checked, also a cycle or an unreadable baseline); followed by * when its declaration changed since the baseline was read or saved"
 
 	| spec |
 	anItem isString ifTrue: [ ^ anItem capitalized ].
@@ -903,12 +923,11 @@ StBaselinerPresenter >> labelOf: anItem [
 					  nextPutAll: ' (';
 					  nextPutAll: pinned;
 					  nextPut: $) ] ].
-		  (self nodeOf: anItem) ifNotNil: [ :node |
-			  node stateDescription ifNotNil: [ :description |
-				  stream
-					  nextPutAll: ' [';
-					  nextPutAll: description;
-					  nextPut: $] ] ].
+		  (self stateDescriptionOf: anItem) ifNotNil: [ :description |
+			  stream
+				  nextPutAll: ' [';
+				  nextPutAll: description;
+				  nextPut: $] ].
 		  (self isChanged: anItem) ifTrue: [ stream nextPutAll: ' *' ] ]
 ]
 
@@ -964,6 +983,22 @@ StBaselinerPresenter >> modelChanged [
 		 ifFalse: [ self model profiles first ]).
 	self validateBaseline.
 	self updateButtons
+]
+
+{ #category : 'initialization' }
+StBaselinerPresenter >> newElementTree [
+	"The packages, groups and projects of the baseline by category. The elements needing the selected one are in bold when they name it, in italic when they need it through others"
+
+	^ self newTree
+		  display: [ :each | self labelOf: each ];
+		  displayIcon: [ :each | self iconOf: each ];
+		  displayColor: [ :each | self colorOf: each ];
+		  displayBackgroundColor: [ :each | self backgroundColorOf: each ];
+		  displayBold: [ :each | self isDirectRequirer: each ];
+		  displayItalic: [ :each | self isIndirectRequirer: each ];
+		  children: [ :each | self childrenOf: each ];
+		  contextMenu: [ self elementMenu ];
+		  yourself
 ]
 
 { #category : 'initialization' }
@@ -1117,6 +1152,26 @@ StBaselinerPresenter >> previewAndApply: aTransformation [
 	dialog isOk ifTrue: [ self applyTransformation: aTransformation ]
 ]
 
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> printRequirersOf: aSpec on: aStream [
+	"The elements needing aSpec under the profile shown: the packages and projects, then the groups loading it, each with the chain leading to it"
+
+	| graph |
+	graph := self requirementGraph ifNil: [ ^ self ].
+	{
+		('required by:' -> (graph requirerChainsOf: aSpec name)).
+		('loaded by the groups:' -> (graph groupChainsOf: aSpec name)) } do: [ :section |
+			section value ifNotEmpty: [ :chains |
+				aStream
+					nextPutAll: section key;
+					cr.
+				chains do: [ :each |
+					aStream
+						nextPutAll: '  ';
+						nextPutAll: (self requirerChainText: each);
+						cr ] ] ]
+]
+
 { #category : 'accessing' }
 StBaselinerPresenter >> profile [
 	"The profile whose elements the tree shows"
@@ -1243,6 +1298,50 @@ StBaselinerPresenter >> request: aString initialAnswer: anotherString [
 		  label: aString;
 		  text: anotherString;
 		  openModal
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> requirementGraph [
+	"The requirements between the elements of the profile shown, nil when Metacello cannot read the baseline there. Kept until the profile or the document changes"
+
+	version ifNil: [ ^ nil ].
+	^ requirementGraph ifNil: [ requirementGraph := BslRequirementGraph onVersion: version ]
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> requirerChainText: aChain [
+	"One line for aChain, from an element to the one it needs: the element and how it names it when it does directly, the elements it goes through otherwise"
+
+	aChain size = 2 ifTrue: [
+		^ '{1} ({2} it)' format: {
+			  aChain first.
+			  ((self requirementGraph isGroup: aChain first)
+				   ifTrue: [ 'includes' ]
+				   ifFalse: [ 'requires' ]) } ].
+	^ ' → ' join: aChain allButLast
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> requirerChainsOfSelection [
+	"The chains from each element needing the element selected in the tree to it, the groups included"
+
+	| name |
+	name := self selectedElementName ifNil: [ ^ #(  ) ].
+	(self isDependency: elementTree selectedItem) ifTrue: [ ^ #(  ) ].
+	^ self requirementGraph ifNil: [ #(  ) ] ifNotNil: [ :graph | (graph requirerChainsOf: name) , (graph groupChainsOf: name) ]
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> requirerLengths [
+	"From the name of each element needing the element selected in the tree to the length of its chain to it, computed once per selection: every row of the tree asks it"
+
+	| name |
+	name := self selectedElementName.
+	(requirerLengths isNotNil and: [ requirerLengths key = name ]) ifTrue: [ ^ requirerLengths value ].
+	requirerLengths := name -> (self requirerChainsOfSelection inject: Dictionary new into: [ :lengths :each |
+		                    lengths at: each first put: each size.
+		                    lengths ]).
+	^ requirerLengths value
 ]
 
 { #category : 'accessing' }
@@ -1403,11 +1502,20 @@ StBaselinerPresenter >> showProfile: aProfile [
 		           [ self model versionFor: aProfile ]
 			           on: Error
 			           do: [ nil ] ].
+	requirementGraph := nil.
+	requirerLengths := nil.
 	dependencyNodes := nil.
 	elementTree roots: self categories.
 	self expandTree.
 	self selectElementNamed: selectedName.
 	self showFindings
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> showRequirersOfSelection [
+	"Draw the rows of the tree again: the elements needing the element selected are in bold when they name it, in italic when they need it through others"
+
+	elementTree refresh
 ]
 
 { #category : 'private - findings' }
@@ -1430,6 +1538,16 @@ StBaselinerPresenter >> showsDependents [
 StBaselinerPresenter >> sourceCode [
 
 	^ sourceCode
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> stateDescriptionOf: anItem [
+	"Why the dependencies of the project anItem cannot be shown, nil when they can or anItem is not a project. Without Dependents, only a baseline not loaded in the image is said: the other states need to read the baselines"
+
+	(self nodeOf: anItem) ifNotNil: [ :node | ^ node stateDescription ].
+	(anItem isString or: [ anItem isProjectReferenceSpec not ]) ifTrue: [ ^ nil ].
+	(self baselineClassOfProject: anItem) ifNotNil: [ ^ nil ].
+	^ (BslDependencyNode named: anItem name environment: self baselineEnvironment profile: self profile) stateDescription
 ]
 
 { #category : 'private - findings' }
