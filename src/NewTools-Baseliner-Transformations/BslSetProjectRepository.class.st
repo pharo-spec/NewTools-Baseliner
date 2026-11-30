@@ -1,6 +1,8 @@
 "
 I set the repository of a project (`spec repository: '...'`), for example to pin a version.
 
+A copy (`spec project: 'X Tools' copyFrom: 'X' with: [ ... ]`) takes its repository from the project it copies: setting the repository of `X Tools` changes the `repository:` of `X`, followed back through copies of copies (`targetProjectIn:`), so that all the copies keep loading the same version. Adding a `repository:` to the copy itself would make it load another version than its source.
+
 ## Examples
 
 ```
@@ -55,6 +57,21 @@ BslSetProjectRepository >> repository [
 BslSetProjectRepository >> selector [
 
 	^ #repository:
+]
+
+{ #category : 'private' }
+BslSetProjectRepository >> targetProjectIn: aSourceEditor [
+	"A copy (project:copyFrom:with:) takes its repository from the project it copies: the project whose repository: I change is the first one, following the copies back, that is not declared only as a copy"
+
+	| name visited sources |
+	name := project.
+	visited := Set new.
+	[
+		visited add: name.
+		sources := (aSourceEditor declarationsNamed: name kind: #project) collect: [ :each | each copySource ] as: Set.
+		sources size = 1 and: [ sources anyOne isNotNil and: [ (visited includes: sources anyOne) not ] ] ] whileTrue: [
+		name := sources anyOne ].
+	^ name
 ]
 
 { #category : 'applying' }

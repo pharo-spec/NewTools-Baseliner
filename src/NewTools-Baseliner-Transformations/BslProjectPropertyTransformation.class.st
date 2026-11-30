@@ -28,12 +28,14 @@ BslProjectPropertyTransformation >> addPropertyTo: aBlockNode in: aSelector with
 
 { #category : 'private' }
 BslProjectPropertyTransformation >> blocksIn: aSourceEditor [
-	"Associations from a selector to the block of each declaration of the project in its method"
+	"Associations from a selector to the block of each declaration of the project I edit (targetProjectIn:) in its method"
 
-	^ (aSourceEditor declarationsNamed: project kind: #project) collect: [ :each |
+	| target |
+	target := self targetProjectIn: aSourceEditor.
+	^ (aSourceEditor declarationsNamed: target kind: #project) collect: [ :each |
 		  | node |
 		  node := aSourceEditor nodeOf: each.
-		  node arguments last isBlock ifFalse: [ self refuse: ('The declaration of ''{1}'' has no block' format: { project }) ].
+		  node arguments last isBlock ifFalse: [ self refuse: ('The declaration of ''{1}'' has no block' format: { target }) ].
 		  each selector -> node arguments last ]
 ]
 
@@ -92,6 +94,13 @@ BslProjectPropertyTransformation >> setProject: aProjectName value: anObject [
 
 	project := aProjectName.
 	value := anObject
+]
+
+{ #category : 'private' }
+BslProjectPropertyTransformation >> targetProjectIn: aSourceEditor [
+	"The name of the project whose declarations I edit: my project, unless a subclass redirects it"
+
+	^ project
 ]
 
 { #category : 'applying' }

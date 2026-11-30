@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` under all the profiles, errors first, with a summary line counting them. Selecting a finding selects its code in the source. ""Vs Image"", next to ""Validate"", also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -14,20 +14,22 @@ StBaselinerPresenter exampleBaseliner
 
 - I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and writes them back to the class or the file it came from; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone. Until then, the tree marks the elements changed with * and a color, and the title the baseline with *: the changes stay in the window until saved. A release reads the baseline as saved, so ""Release..."" asks first whether to save them.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
-- The findings come from all the profiles at once (their Profiles column says which), independently of the profile shown in the tree.
+- The baseline is validated under all the profiles at once, but only the findings concerning the profile shown in the tree are listed (their Profiles column says which other profiles they concern); choosing another profile lists its findings without validating again.
+- The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element; it is absent for a baseline read from a file and not loaded. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags.
+- ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`). They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children. These projects belong to other baselines: they are shown and browsed, never changed.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
 
 ## Usage
 
-1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application. The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
+1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application; the ""Baseline Editor"" item of the Sources menu of the world (`menuCommandOn:`, just after the Git Repositories Browser) asks for a `BaselineOf` class first (`openChoosingBaseline`). The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
 2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Vs Image"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.
-5. `report` answers the `BslValidationReport` of the last validation.
+5. `report` answers the `BslValidationReport` of the last validation, under all the profiles.
 
 ## Implementation Notes
 
-- The categories of the tree (`#projects`, `#packages`, `#groups`) are its roots; their children are the specs of the version (`elementsIn:`), so the tree holds Metacello specs and symbols.
+- The categories of the tree (`#projects`, `#packages`, `#groups`) are its roots; their children are the specs of the version (`elementsIn:`), so the tree holds Metacello specs and symbols, and, below the projects when Dependents is checked, `BslDependencyNode`s (`isDependency:`). The nodes of the projects of the baseline are kept (`dependencyNodeOf:`) until the profile or the document changes, so each baseline of the image is read once.
 - The declaration of an element is found by name in the document (`declarationsNamed:in:`), not in the spec: specs do not know where they were declared.
 "
 Class {
@@ -48,7 +50,10 @@ Class {
 		'saveButton',
 		'editToolbar',
 		'repositoryAccess',
-		'changedNames'
+		'changedNames',
+		'baselineEnvironment',
+		'dependencyNodes',
+		'dependentsCheckBox'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -89,6 +94,27 @@ StBaselinerPresenter class >> instanceWithProblems [
 	^ self newApplication: SpApplication new model: BslBaselineDocument instanceWithProblems
 ]
 
+{ #category : 'world menu' }
+StBaselinerPresenter class >> menuCommandOn: aBuilder [
+	"The Baseline Editor in the Versioning group of the Sources menu, just after the Git Repositories Browser"
+
+	<worldMenu>
+	(aBuilder item: #'Baseline Editor')
+		parent: #Versioning;
+		order: 1.1;
+		iconName: #configuration;
+		help: 'Read, check and change a baseline (a BaselineOf class) of the image';
+		action: [ self openChoosingBaseline ]
+]
+
+{ #category : 'opening' }
+StBaselinerPresenter class >> openChoosingBaseline [
+	"Ask for a BaselineOf class of the image and open a Baseliner on it; nothing when cancelled"
+
+	(self chooseBaselineClassFrom: (SpPresenter newApplication: StPharoApplication current)) ifNotNil: [ :baselineClass |
+		self openOnClass: baselineClass ]
+]
+
 { #category : 'instance creation' }
 StBaselinerPresenter class >> openOn: aDocument [
 	"Open a Baseliner on aDocument, a BslBaselineDocument, in the Pharo application"
@@ -105,8 +131,9 @@ StBaselinerPresenter class >> openOnClass: aBaselineClass [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsFor: anItem [
-	"Associations from a label to a block answering the transformation to apply on anItem, or nil when the user cancels"
+	"Associations from a label to a block answering the transformation to apply on anItem, or nil when the user cancels. None for a dependency: it belongs to another baseline"
 
+	(self isDependency: anItem) ifTrue: [ ^ #(  ) ].
 	anItem isSymbol ifTrue: [ ^ self actionsForCategory: anItem ].
 	anItem isProjectReferenceSpec ifTrue: [ ^ self actionsForProject: anItem ].
 	anItem isPackageSpec ifTrue: [ ^ self actionsForPackage: anItem ].
@@ -120,10 +147,12 @@ StBaselinerPresenter >> actionsForCategory: aCategory [
 		^ { ('Add a package...' -> [ (self request: 'Name of the new package') ifNotNil: [ :name | BslAddPackage name: name ] ]) } ].
 	aCategory = #groups ifTrue: [
 		^ { ('Add a group...' -> [ (self request: 'Name of the new group') ifNotNil: [ :name | BslAddGroup name: name members: #(  ) ] ]) } ].
-	^ { ('Add a project...' -> [
-		   (self request: 'Name of the project (its baseline is BaselineOf<name>)') ifNotNil: [ :name |
-			   (self request: 'Repository of the project, with a version, e.g. github://owner/repository:v1.0.0/src') ifNotNil: [
-				   :repository | BslAddProject name: name repository: repository ] ] ]) }
+	^ {
+		  ('Add a project...' -> [
+			   (self request: 'Name of the project (its baseline is BaselineOf<name>)') ifNotNil: [ :name |
+				   (self request: 'Repository of the project, with a version, e.g. github://owner/repository:v1.0.0/src') ifNotNil: [
+					   :repository | BslAddProject name: name repository: repository ] ] ]).
+		  ('Remove the source directory from the GitHub and GitLab repositories' -> [ BslRemoveRepositoryPaths new ]) }
 ]
 
 { #category : 'private - menus' }
@@ -167,12 +196,54 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 				    (aSpec referencedSpec repositoryDescriptions ifEmpty: [ '' ] ifNotEmpty: [ :descriptions | descriptions first ]))
 				   ifNotNil: [ :repository | BslSetProjectRepository project: name repository: repository ] ]).
 		  ('Change the tag...' -> [ self changeTagTransformationFor: aSpec ]).
-		  ('Set what it loads...' -> [
+		  ('Groups to load...' -> [
 			   (self
-				    request: 'Packages or groups to load, separated by spaces; none for its default group'
+				    request: 'Groups of the project to load, separated by spaces; none for its default group'
 				    initialAnswer: (' ' join: (aSpec referencedSpec loads ifNil: [ #(  ) ]))) ifNotNil: [ :text |
 				   BslSetProjectLoads project: name loads: (text substrings: ' ') ] ]).
 		  ('Remove the project' -> [ BslRemoveProject name: name ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> addBrowseGroupTo: aMenu [
+	"Browsing the baseline class of the selected element, when the image has it"
+
+	(self classToBrowseFor: elementTree selectedItem) ifNotNil: [ :aClass |
+		aMenu addGroup: [ :group |
+			group addItem: [ :item |
+				item
+					name: 'Browse ' , aClass name;
+					icon: (self iconNamed: #smallSystemBrowser);
+					help: 'Browse the baseline class, on the method declaring this element';
+					action: [ self browseBaselineClass ] ] ] ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> addEditBaselineGroupTo: aMenu for: anItem [
+	"Editing the baseline of anItem in another Baseliner, when anItem is a project whose baseline is loaded"
+
+	(self baselineClassOfProject: anItem) ifNotNil: [ :aClass |
+		aMenu addGroup: [ :group |
+			group addItem: [ :item |
+				item
+					name: 'Edit baseline';
+					icon: (self iconNamed: #configuration);
+					help: ('Open the Baseline Editor on {1}' format: { aClass name });
+					action: [ self editBaselineOf: aClass ] ] ] ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> addReleaserGroupTo: aMenu for: anItem [
+	"Opening the releaser, when anItem is a project of the baseline"
+
+	(self isReleasable: anItem) ifFalse: [ ^ self ].
+	aMenu addGroup: [ :group |
+		group addItem: [ :item |
+			item
+				name: 'Open Releaser';
+				icon: (self iconNamed: #publish);
+				help: 'Open the release tool on this project (also by double click)';
+				action: [ self openReleaseOf: anItem ] ] ]
 ]
 
 { #category : 'actions' }
@@ -184,6 +255,49 @@ StBaselinerPresenter >> applyTransformation: aTransformation [
 	self model apply: aTransformation.
 	self documentChanged.
 	changes ifNotEmpty: [ sourceCode text: (self model sourceOf: changes first selector) ]
+]
+
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> baselineClassNamed: aSymbol [
+	"The BaselineOf class named aSymbol in my baseline environment, nil when it has none"
+
+	^ self baselineEnvironment
+		  at: aSymbol
+		  ifPresent: [ :aClass | (aClass isClass and: [ aClass inheritsFrom: BaselineOf ]) ifTrue: [ aClass ] ]
+]
+
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> baselineClassOfProject: anItem [
+	"The BaselineOf class of the image of the project anItem (a project of my baseline or a dependency), nil when anItem is not a project or its baseline is not loaded"
+
+	(self isDependency: anItem) ifTrue: [ ^ anItem baselineClass ].
+	(anItem isNil or: [ anItem isString or: [ anItem isProjectReferenceSpec not ] ]) ifTrue: [ ^ nil ].
+	^ self baselineClassNamed: ('BaselineOf' , anItem name) asSymbol
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> baselineEnvironment [
+	"Where the BaselineOf classes of the image are looked up: the class to browse, and the baselines of the dependencies"
+
+	^ baselineEnvironment ifNil: [ baselineEnvironment := self class environment ]
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> baselineEnvironment: anEnvironment [
+
+	baselineEnvironment := anEnvironment.
+	dependencyNodes := nil
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> browseBaselineClass [
+	"Browse the baseline class of the selected element, on the method declaring it when it has one"
+
+	| aClass selector |
+	aClass := (self classToBrowseFor: elementTree selectedItem) ifNil: [ ^ self ].
+	selector := self selectedDeclarationSelector.
+	(selector isNotNil and: [ aClass includesSelector: selector ]) ifTrue: [ ^ (aClass >> selector) browse ].
+	aClass browse
 ]
 
 { #category : 'private - tree' }
@@ -227,10 +341,10 @@ StBaselinerPresenter >> changedNames [
 
 { #category : 'private - tree' }
 StBaselinerPresenter >> childrenOf: anItem [
+	"The elements of a category; when Dependents is checked, the projects declared by the baseline of a project, read from the image"
 
-	^ anItem isString
-		  ifTrue: [ self elementsIn: anItem ]
-		  ifFalse: [ #(  ) ]
+	anItem isString ifTrue: [ ^ self elementsIn: anItem ].
+	^ (self nodeOf: anItem) ifNil: [ #(  ) ] ifNotNil: [ :node | node children ]
 ]
 
 { #category : 'private - menus' }
@@ -245,6 +359,35 @@ StBaselinerPresenter >> chooseTagOf: aSpec among: tagNames current: aVersion [
 		  items: tagNames;
 		  display: [ :each | each ];
 		  openModal
+]
+
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> classToBrowseFor: anItem [
+	"The baseline class the element menu of anItem browses: the one of the project for a dependency, mine otherwise; nil when the image has none"
+
+	^ (self isDependency: anItem)
+		  ifTrue: [ anItem baselineClass ]
+		  ifFalse: [ self imageBaselineClass ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> cloneActionsFor: aFinding [
+	"Associations from a label to a block acting on the clone of the project aFinding is about: cloning its repository when this machine has no clone, otherwise updating it and pinning the project to one of its tags. None when aFinding is not about a project with a repository type://owner/project"
+
+	^ (self repositoryActionsFor: aFinding) , (self pinActionsFor: aFinding)
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> cloneRepositoryOf: aProjectSpec [
+	"Clone the repository of the project aProjectSpec, so that its tags can be read"
+
+	(self repositoryDescriptionOf: aProjectSpec) ifNotNil: [ :description |
+		[ self repositoryAccess clone: description projectUrl ]
+			on: Error
+			do: [ :error |
+				self inform: ('Cannot clone {1}: {2}' format: {
+					 description projectUrl.
+					 error messageText }) ] ]
 ]
 
 { #category : 'accessing - presenters' }
@@ -266,6 +409,7 @@ StBaselinerPresenter >> connectPresenters [
 
 	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
 	codeCheckBox whenChangedDo: [ self validateBaseline ].
+	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
 	elementTree whenSelectedItemChangedDo: [ :each | self showElement: each ].
 	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
@@ -300,10 +444,6 @@ StBaselinerPresenter >> defaultLayout [
 		  add: (SpBoxLayout newLeftToRight
 			   spacing: 10;
 			   add: toolbar expand: false;
-			   add: codeCheckBox
-			   expand: false
-			   fill: false
-			   padding: 0;
 			   add: editToolbar expand: false;
 			   add: profileList withConstraints: [ :constraints | constraints width: 160 ];
 			   yourself)
@@ -312,7 +452,15 @@ StBaselinerPresenter >> defaultLayout [
 			   positionOfSlider: 65 percent;
 			   add: (SpPanedLayout newLeftToRight
 				    positionOfSlider: 30 percent;
-				    add: elementTree;
+				    add: (SpBoxLayout newTopToBottom
+					     add: (SpBoxLayout newLeftToRight
+						      spacing: 10;
+						      add: codeCheckBox expand: false;
+						      add: dependentsCheckBox expand: false;
+						      yourself)
+					     expand: false;
+					     add: elementTree;
+					     yourself);
 				    add: (SpPanedLayout newTopToBottom
 					     positionOfSlider: 30 percent;
 					     add: detailsText;
@@ -325,6 +473,25 @@ StBaselinerPresenter >> defaultLayout [
 				    yourself);
 			   yourself);
 		  yourself
+]
+
+{ #category : 'private - dependents' }
+StBaselinerPresenter >> dependencyNodeOf: aProjectSpec [
+	"The node reading, from the image, the dependencies of the project aProjectSpec of my baseline, under the profile shown. Kept until the profile, the document or the environment changes"
+
+	dependencyNodes ifNil: [ dependencyNodes := Dictionary new ].
+	^ dependencyNodes at: aProjectSpec name ifAbsentPut: [
+		  BslDependencyNode
+			  spec: aProjectSpec
+			  ancestors: { (self model baselineClassName allButFirst: 'BaselineOf' size) }
+			  environment: self baselineEnvironment
+			  profile: self profile ]
+]
+
+{ #category : 'accessing - presenters' }
+StBaselinerPresenter >> dependentsCheckBox [
+
+	^ dependentsCheckBox
 ]
 
 { #category : 'private - details' }
@@ -386,6 +553,13 @@ StBaselinerPresenter >> documentToRelease [
 		  ifFalse: [ self model ]
 ]
 
+{ #category : 'actions' }
+StBaselinerPresenter >> editBaselineOf: aBaselineClass [
+	"Open another Baseliner on aBaselineClass, the baseline of a project of mine"
+
+	^ self class openOnClass: aBaselineClass
+]
+
 { #category : 'accessing' }
 StBaselinerPresenter >> editToolbar [
 
@@ -396,12 +570,12 @@ StBaselinerPresenter >> editToolbar [
 StBaselinerPresenter >> elementActivated: anItem [
 	"A double click on a project opens its releaser"
 
-	(anItem isNotNil and: [ anItem isString not and: [ anItem isProjectReferenceSpec ] ]) ifTrue: [ self openReleaseOf: anItem ]
+	(self isReleasable: anItem) ifTrue: [ self openReleaseOf: anItem ]
 ]
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> elementMenu [
-	"A menu with the actions on the selected element of the tree; for a project, also opening its releaser"
+	"A menu with the actions on the selected element of the tree; editing the baseline of a project in another Baseliner; browsing the baseline class when the image has it; for a project, also opening its releaser"
 
 	| menu selected |
 	menu := self newMenu.
@@ -412,14 +586,9 @@ StBaselinerPresenter >> elementMenu [
 				item
 					name: each key;
 					action: [ self previewAndApply: each value value ] ] ] ].
-	(selected isString not and: [ selected isProjectReferenceSpec ]) ifTrue: [
-		menu addGroup: [ :group |
-			group addItem: [ :item |
-				item
-					name: 'Open Releaser';
-					icon: (self iconNamed: #publish);
-					help: 'Open the release tool on this project (also by double click)';
-					action: [ self openReleaseOf: selected ] ] ] ].
+	self addEditBaselineGroupTo: menu for: selected.
+	self addBrowseGroupTo: menu.
+	self addReleaserGroupTo: menu for: selected.
 	^ menu
 ]
 
@@ -455,9 +624,17 @@ StBaselinerPresenter >> elementsIn: aCategory [
 	^ (version packagesSpec loadableSpecs select: test) asArray
 ]
 
+{ #category : 'private - tree' }
+StBaselinerPresenter >> expandTree [
+	"Open the categories, and when Dependents is checked, every project below them, transitively"
+
+	self showsDependents ifTrue: [ ^ elementTree expandAll ].
+	elementTree expandRoots
+]
+
 { #category : 'private - menus' }
 StBaselinerPresenter >> findingMenuFor: aFinding [
-	"A menu with the fixes of aFinding"
+	"A menu with the fixes of aFinding, and for a finding about a project, the actions on the clone of its repository"
 
 	| menu |
 	menu := self newMenu.
@@ -468,6 +645,12 @@ StBaselinerPresenter >> findingMenuFor: aFinding [
 				item
 					name: each description;
 					action: [ self previewAndApply: each ] ] ] ].
+	menu addGroup: [ :group |
+		(self cloneActionsFor: aFinding) do: [ :each |
+			group addItem: [ :item |
+				item
+					name: each key;
+					action: each value ] ] ].
 	^ menu
 ]
 
@@ -477,11 +660,33 @@ StBaselinerPresenter >> findingTable [
 	^ findingTable
 ]
 
+{ #category : 'private - findings' }
+StBaselinerPresenter >> findingsAbout: aName [
+	"The findings listed whose subject is the element aName"
+
+	^ self shownFindings select: [ :each | each subject = aName ]
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> fixIconOf: aFinding [
+	"An icon telling that the context menu of aFinding can solve it, nil when it cannot"
+
+	(self hasFix: aFinding) ifFalse: [ ^ nil ].
+	^ self iconNamed: #repair
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> hasFix: aFinding [
+	"Whether the menu of aFinding offers something to solve it: a fix, or an action on the clone of its project"
+
+	^ aFinding fixes isNotEmpty or: [ (self cloneActionsFor: aFinding) isNotEmpty ]
+]
+
 { #category : 'private - tree' }
 StBaselinerPresenter >> iconOf: anItem [
 
 	anItem isString ifTrue: [ ^ self iconNamed: #group ].
-	anItem isProjectReferenceSpec ifTrue: [ ^ self iconNamed: #configuration ].
+	((self isDependency: anItem) or: [ anItem isProjectReferenceSpec ]) ifTrue: [ ^ self iconNamed: #configuration ].
 	anItem isPackageSpec ifTrue: [ ^ self iconNamed: #package ].
 	^ self iconNamed: #references
 ]
@@ -492,6 +697,13 @@ StBaselinerPresenter >> iconOfFinding: aFinding [
 	aFinding isError ifTrue: [ ^ self iconNamed: #smallError ].
 	aFinding isWarning ifTrue: [ ^ self iconNamed: #smallWarning ].
 	^ self iconNamed: #smallInfo
+]
+
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> imageBaselineClass [
+	"The class of the image named like my baseline, to browse it; nil when the image has none, for a baseline read from a file and not loaded"
+
+	^ self baselineClassNamed: self model baselineClassName
 ]
 
 { #category : 'initialization' }
@@ -506,6 +718,11 @@ StBaselinerPresenter >> initializePresenters [
 		                label: 'Vs Image';
 		                help: 'Also compare the baseline with the code of its packages loaded in this image (level 2 checks)';
 		                yourself.
+	dependentsCheckBox := self newCheckBox
+		                      label: 'Dependents';
+		                      help:
+			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively';
+		                      yourself.
 	elementTree := self newTree
 		               display: [ :each | self labelOf: each ];
 		               displayIcon: [ :each | self iconOf: each ];
@@ -590,7 +807,21 @@ StBaselinerPresenter >> initializeWindow: aWindowPresenter [
 { #category : 'private - tree' }
 StBaselinerPresenter >> isChanged: anItem [
 
-	^ anItem isString not and: [ self changedNames includes: anItem name ]
+	^ anItem isString not and: [ (self isDependency: anItem) not and: [ self changedNames includes: anItem name ] ]
+]
+
+{ #category : 'private - dependents' }
+StBaselinerPresenter >> isDependency: anItem [
+	"Whether anItem is a project of the baseline of another project, shown when Dependents is checked"
+
+	^ anItem class == BslDependencyNode
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> isReleasable: anItem [
+	"Whether anItem is a project of my baseline, which the releaser can release"
+
+	^ anItem isNotNil and: [ anItem isString not and: [ (self isDependency: anItem) not and: [ anItem isProjectReferenceSpec ] ] ]
 ]
 
 { #category : 'private - details' }
@@ -603,17 +834,27 @@ StBaselinerPresenter >> kindOf: aSpec [
 
 { #category : 'private - tree' }
 StBaselinerPresenter >> labelOf: anItem [
-	"Its name; for a project, followed by the version or branch its repository names, to spot it at once; followed by * when its declaration changed since the baseline was read or saved"
+	"Its name; for a project, followed by the version or branch its repository names, to spot it at once, and when Dependents is checked, by why its dependencies cannot be shown; followed by * when its declaration changed since the baseline was read or saved"
 
+	| spec |
 	anItem isString ifTrue: [ ^ anItem capitalized ].
+	spec := (self isDependency: anItem)
+		        ifTrue: [ anItem spec ]
+		        ifFalse: [ anItem ].
 	^ String streamContents: [ :stream |
 		  stream nextPutAll: anItem name.
-		  anItem isProjectReferenceSpec ifTrue: [
-			  (self versionOf: anItem) ifNotNil: [ :pinned |
+		  spec isProjectReferenceSpec ifTrue: [
+			  (self versionOf: spec) ifNotNil: [ :pinned |
 				  stream
 					  nextPutAll: ' (';
 					  nextPutAll: pinned;
 					  nextPut: $) ] ].
+		  (self nodeOf: anItem) ifNotNil: [ :node |
+			  node stateDescription ifNotNil: [ :description |
+				  stream
+					  nextPutAll: ' [';
+					  nextPutAll: description;
+					  nextPut: $] ] ].
 		  (self isChanged: anItem) ifTrue: [ stream nextPutAll: ' *' ] ]
 ]
 
@@ -633,12 +874,15 @@ StBaselinerPresenter >> modelChanged [
 
 { #category : 'initialization' }
 StBaselinerPresenter >> newFindingTable [
-	"The findings, one per row: severity, kind, subject, profiles, and the text, which gets the remaining width"
+	"The findings, one per row: severity, whether its menu offers a fix, kind, subject, profiles, and the text, which gets the remaining width"
 
 	^ self newEasyColumnView
 		  addColumn: (SpImageTableColumn new
 			   width: 24;
 			   evaluated: [ :each | self iconOfFinding: each ];
+			   yourself);
+		  addColumn: ((SpImageTableColumn title: 'Fix' evaluated: [ :each | self fixIconOf: each ])
+			   width: 30;
 			   yourself);
 		  addColumn: ((SpStringTableColumn title: 'Kind' evaluated: [ :each | each kind ])
 			   width: 160;
@@ -646,13 +890,20 @@ StBaselinerPresenter >> newFindingTable [
 		  addColumn: ((SpStringTableColumn title: 'Subject' evaluated: [ :each | each subject ])
 			   width: 160;
 			   yourself);
-		  addColumn: ((SpStringTableColumn
-			    title: 'Profiles'
-			    evaluated: [ :each | ', ' join: (each profiles collect: [ :profileOfFinding | profileOfFinding name ]) ])
-				   width: 120;
-				   yourself);
+		  addColumn: ((SpStringTableColumn title: 'Profiles' evaluated: [ :each | self profileNamesOf: each ])
+			   width: 120;
+			   yourself);
 		  addColumn: (SpStringTableColumn title: 'Finding' evaluated: [ :each | each text ]);
 		  yourself
+]
+
+{ #category : 'private - dependents' }
+StBaselinerPresenter >> nodeOf: anItem [
+	"The dependency node of anItem when Dependents is checked and it is a project, nil otherwise"
+
+	(self isDependency: anItem) ifTrue: [ ^ anItem ].
+	(self showsDependents and: [ anItem isString not and: [ anItem isProjectReferenceSpec ] ]) ifFalse: [ ^ nil ].
+	^ self dependencyNodeOf: anItem
 ]
 
 { #category : 'actions' }
@@ -720,6 +971,18 @@ StBaselinerPresenter >> openReleaseWith: aRepositoryAccess [
 	^ self openReleaseOn: (BslReleaseTree on: (self documentToRelease ifNil: [ ^ nil ]) access: aRepositoryAccess)
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> pinActionsFor: aFinding [
+	"Associations from a label to a block changing the baseline: pinning the project aFinding is about to one of the tags of its clone. None when this machine has no clone"
+
+	| project url |
+	url := (self projectUrlOfFinding: aFinding) ifNil: [ ^ #(  ) ].
+	(self repositoryAccess isCloned: url) ifFalse: [ ^ #(  ) ].
+	project := self projectOfFinding: aFinding.
+	^ { (('Pin {1} to a recent tag...' format: { project name })
+	   -> [ self previewAndApply: (self changeTagTransformationFor: project) ]) }
+]
+
 { #category : 'actions' }
 StBaselinerPresenter >> previewAndApply: aTransformation [
 	"Show what aTransformation changes and apply it when the user accepts; say why when it does not apply"
@@ -752,6 +1015,27 @@ StBaselinerPresenter >> profile [
 StBaselinerPresenter >> profileList [
 
 	^ profileList
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> profileNamesOf: aFinding [
+
+	^ ', ' join: (aFinding profiles collect: [ :each | each name ])
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> projectOfFinding: aFinding [
+	"The project of the shown profile that aFinding is about, nil when it is about another element"
+
+	^ (self elementsIn: #projects) detect: [ :each | each name = aFinding subject ] ifNone: [ nil ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> projectUrlOfFinding: aFinding [
+	"The URL of the repository (type://owner/project) of the project aFinding is about; nil when it is about another element or a project without such a repository"
+
+	^ (self projectOfFinding: aFinding) ifNotNil: [ :project |
+		  (self repositoryDescriptionOf: project) ifNotNil: [ :description | description projectUrl ] ]
 ]
 
 { #category : 'private - details' }
@@ -809,6 +1093,17 @@ StBaselinerPresenter >> repositoryAccess [
 StBaselinerPresenter >> repositoryAccess: aRepositoryAccess [
 
 	repositoryAccess := aRepositoryAccess
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> repositoryActionsFor: aFinding [
+	"Associations from a label to a block acting on the clone of the project aFinding is about, without changing the baseline: cloning its repository when this machine has no clone, otherwise updating it"
+
+	| project url |
+	url := (self projectUrlOfFinding: aFinding) ifNil: [ ^ #(  ) ].
+	project := self projectOfFinding: aFinding.
+	(self repositoryAccess isCloned: url) ifFalse: [ ^ { (('Clone {1}' format: { url }) -> [ self cloneRepositoryOf: project ]) } ].
+	^ { (('Update the clone of {1}' format: { url }) -> [ self updateCloneOf: project ]) }
 ]
 
 { #category : 'private - release' }
@@ -896,11 +1191,48 @@ StBaselinerPresenter >> selectElementNamed: aName [
 	elementTree selectPath: path
 ]
 
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> selectedDeclarationSelector [
+	"The selector of the method declaring the selected element under the shown profile; nil for a category, a dependency or an element without declaration"
+
+	| item |
+	item := elementTree selectedItem.
+	(item isNil or: [ item isString or: [ self isDependency: item ] ]) ifTrue: [ ^ nil ].
+	^ (self model declarationsNamed: item name in: self profile)
+		  ifEmpty: [ nil ]
+		  ifNotEmpty: [ :declarations | declarations first location selector ]
+]
+
+{ #category : 'private - dependents' }
+StBaselinerPresenter >> showDependency: aNode [
+	"Show what the baseline of its parent declares of the project of aNode, and why its own dependencies cannot be shown. Its declaration belongs to another baseline: no source is shown"
+
+	detailsText text: (String streamContents: [ :stream |
+		 stream
+			 nextPutAll: 'Project ';
+			 nextPutAll: aNode name;
+			 nextPutAll: ', declared by BaselineOf';
+			 nextPutAll: aNode ancestors last;
+			 cr.
+		 (self propertiesOf: aNode spec) do: [ :each |
+			 stream
+				 nextPutAll: each key;
+				 nextPutAll: ': ';
+				 nextPutAll: each value;
+				 cr ].
+		 aNode stateExplanation ifNotNil: [ :explanation |
+			 stream
+				 nextPutAll: explanation;
+				 cr ] ]).
+	sourceCode text: ''
+]
+
 { #category : 'private - showing' }
 StBaselinerPresenter >> showElement: anItem [
-	"Show the details of anItem, a spec, and its declaration"
+	"Show the details of anItem, a spec or a dependency, and its declaration"
 
 	(anItem isNil or: [ anItem isString ]) ifTrue: [ ^ detailsText text: '' ].
+	(self isDependency: anItem) ifTrue: [ ^ self showDependency: anItem ].
 	detailsText text: (self describe: anItem).
 	(self model declarationsNamed: anItem name in: self profile) ifNotEmpty: [ :declarations |
 		self showLocation: declarations first location ]
@@ -910,6 +1242,15 @@ StBaselinerPresenter >> showElement: anItem [
 StBaselinerPresenter >> showFinding: aFinding [
 
 	aFinding location ifNotNil: [ :location | self showLocation: location ]
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> showFindings [
+	"List the findings of the last report to show (shownFindings), and count them in the summary line. Does not validate again"
+
+	report ifNil: [ ^ self ].
+	findingTable items: self shownFindings.
+	summaryLabel label: (self summaryAtLevel: self validationLevel)
 ]
 
 { #category : 'private - showing' }
@@ -922,7 +1263,7 @@ StBaselinerPresenter >> showLocation: aSourceLocation [
 
 { #category : 'private - showing' }
 StBaselinerPresenter >> showProfile: aProfile [
-	"Show the packages, groups and projects of the baseline under aProfile; none when Metacello cannot read it there (the findings say why). The element selected before stays selected when it is still there, otherwise the default one is (selectElementNamed:)"
+	"Show the packages, groups and projects of the baseline under aProfile (and when Dependents is checked, the projects of their baselines, all opened), and the findings concerning it; no element when Metacello cannot read it there (the findings say why). The element selected before stays selected when it is still there, otherwise the default one is (selectElementNamed:)"
 
 	| selectedName |
 	selectedName := elementTree selectedItem ifNotNil: [ :item | item isString ifFalse: [ item name ] ].
@@ -930,9 +1271,27 @@ StBaselinerPresenter >> showProfile: aProfile [
 		           [ self model versionFor: aProfile ]
 			           on: Error
 			           do: [ nil ] ].
+	dependencyNodes := nil.
 	elementTree roots: self categories.
-	elementTree expandRoots.
-	self selectElementNamed: selectedName
+	self expandTree.
+	self selectElementNamed: selectedName.
+	self showFindings
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> shownFindings [
+	"The findings of the last report concerning the profile shown in the tree (found under it, or under no profile), errors first"
+
+	| profile |
+	profile := self profile.
+	^ (report findings select: [ :each | profile isNil or: [ each profiles isEmpty or: [ each profiles includes: profile ] ] ])
+		  sorted: [ :a :b | (self rankOf: a) <= (self rankOf: b) ]
+]
+
+{ #category : 'private - dependents' }
+StBaselinerPresenter >> showsDependents [
+
+	^ dependentsCheckBox state
 ]
 
 { #category : 'accessing - presenters' }
@@ -943,17 +1302,18 @@ StBaselinerPresenter >> sourceCode [
 
 { #category : 'private - findings' }
 StBaselinerPresenter >> summaryAtLevel: aLevel [
-	"One line counting the findings of the last report by severity, and saying what was checked"
+	"One line counting the findings shown by severity, and saying what was checked"
 
-	| levelText |
+	| levelText findings |
 	levelText := aLevel = 1
 		             ifTrue: [ '(level 1)' ]
 		             ifFalse: [ '(level 2: the baseline and the code)' ].
-	report isEmpty ifTrue: [ ^ 'No finding {1}' format: { levelText } ].
+	findings := findingTable items.
+	findings isEmpty ifTrue: [ ^ 'No finding {1}' format: { levelText } ].
 	^ '{1}, {2}, {3} {4}' format: {
-		  (self count: report errors size of: 'error').
-		  (self count: report warnings size of: 'warning').
-		  (self count: report infos size of: 'info').
+		  (self count: (findings count: [ :each | each isError ]) of: 'error').
+		  (self count: (findings count: [ :each | each isWarning ]) of: 'warning').
+		  (self count: (findings count: [ :each | each isError not and: [ each isWarning not ] ]) of: 'info').
 		  levelText }
 ]
 
@@ -961,6 +1321,12 @@ StBaselinerPresenter >> summaryAtLevel: aLevel [
 StBaselinerPresenter >> summaryLabel [
 
 	^ summaryLabel
+]
+
+{ #category : 'accessing - presenters' }
+StBaselinerPresenter >> toolbar [
+
+	^ toolbar
 ]
 
 { #category : 'actions' }
@@ -987,14 +1353,33 @@ StBaselinerPresenter >> updateButtons [
 ]
 
 { #category : 'actions' }
-StBaselinerPresenter >> validateBaseline [
-	"Validate the baseline under all its profiles, also against the code when asked, and show the findings, errors first"
+StBaselinerPresenter >> updateCloneOf: aProjectSpec [
+	"Bring the clone of the repository of the project aProjectSpec up to date with its remote: its branches and its tags"
 
-	| validator |
-	validator := (BslValidator on: self model) packageOrganizer: (codeCheckBox state ifTrue: [ self packageOrganizer ]).
-	report := validator validate.
-	findingTable items: (report findings sorted: [ :a :b | (self rankOf: a) <= (self rankOf: b) ]).
-	summaryLabel label: (self summaryAtLevel: validator level)
+	(self repositoryDescriptionOf: aProjectSpec) ifNotNil: [ :description |
+		[ self repositoryAccess fetch: description projectUrl ]
+			on: Error
+			do: [ :error |
+				self inform: ('Cannot update the clone of {1}: {2}' format: {
+					 description projectUrl.
+					 error messageText }) ] ]
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> validateBaseline [
+	"Validate the baseline under all its profiles, also against the code when asked, and show the findings of the selected profile"
+
+	report := ((BslValidator on: self model) packageOrganizer: (codeCheckBox state ifTrue: [ self packageOrganizer ])) validate.
+	self showFindings
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> validationLevel [
+	"The level of the checks run by validateBaseline: 2 when Vs Image is checked"
+
+	^ codeCheckBox state
+		  ifTrue: [ 2 ]
+		  ifFalse: [ 1 ]
 ]
 
 { #category : 'private - tree' }

@@ -37,6 +37,12 @@ StBaselinerPresenterTest >> chooseTag: aTagName [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> clapChildren [
+
+	^ presenter childrenOf: (self elementNamed: 'Clap')
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> declarations [
 	"A project, three packages (one for GemStone only), a group, and an undeclared requirement"
 
@@ -57,6 +63,28 @@ StBaselinerPresenterTest >> elementNamed: aName [
 StBaselinerPresenterTest >> findingKinds [
 
 	^ presenter findingTable items collect: [ :each | each kind ] as: Array
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> findingMenuItemNames [
+	"The names of the items of the menu of the #unpinnedProject finding"
+
+	^ self findingMenuItemNames: self unpinnedFinding
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> findingMenuItemNames: aFinding [
+
+	^ ((presenter findingMenuFor: aFinding) menuGroups flatCollect: [ :each | each menuItems ])
+		  collect: [ :each | each name ]
+		  as: Array
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> menuItemNames [
+	"The names of the items of the menu of the selected element of the tree"
+
+	^ (presenter elementMenu menuGroups flatCollect: [ :each | each menuItems ]) collect: [ :each | each name ] as: Array
 ]
 
 { #category : 'helpers' }
@@ -153,6 +181,20 @@ StBaselinerPresenterTest >> setUp [
 	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentWithBaseline: self declarations)
 ]
 
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> sourcesMenuLabels [
+	"The labels of the items of the Sources menu of the world, in order"
+
+	^ ((PragmaMenuBuilder pragmaKeyword: #worldMenu model: nil) menuSpec items detect: [ :each | each label = 'Sources' ]) subMenu
+		  items collect: [ :each | each label ] as: Array
+]
+
+{ #category : 'tests - browsing' }
+StBaselinerPresenterTest >> testABaselineNotInTheImageHasNoBaselineClassOfTheImage [
+
+	self assert: presenter imageBaselineClass isNil
+]
+
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testAChangedElementIsColored [
 
@@ -167,6 +209,34 @@ StBaselinerPresenterTest >> testAChangedElementIsMarked [
 	self changeClap.
 	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.1.0) *'.
 	self assert: (presenter labelOf: (self elementNamed: 'Core')) equals: 'Core'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testADependencyHasNoActions [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter actionsFor: self clapChildren first) isEmpty
+]
+
+{ #category : 'tests - fixes' }
+StBaselinerPresenterTest >> testAFindingOnAProjectWithACloneActionShowsAFix [
+
+	self useBaselineWithAnUnpinnedClap.
+	self assert: (presenter hasFix: self unpinnedFinding)
+]
+
+{ #category : 'tests - fixes' }
+StBaselinerPresenterTest >> testAFindingWithAFixShowsIt [
+
+	self assert: (presenter hasFix: (presenter findingTable items detect: [ :each | each kind = #undeclaredName ]))
+]
+
+{ #category : 'tests - fixes' }
+StBaselinerPresenterTest >> testAFindingWithoutFixDoesNotShowOne [
+
+	presenter model: (self documentWithBaseline: 'spec baseline: ''Zork'' with: [ spec loads: #( ''Core'' ) ]').
+	self deny: (presenter hasFix: (presenter findingTable items detect: [ :each | each kind = #projectWithoutRepository ]))
 ]
 
 { #category : 'tests - tree' }
@@ -328,6 +398,17 @@ StBaselinerPresenterTest >> testChangingTheTagPinsTheChosenTag [
 	self assert: (self elementNamed: 'Clap') referencedSpec repositoryDescriptions asArray equals: #( 'github://o/clap:v1.3.0/src' )
 ]
 
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testCheckingDependentsExpandsTheDependencies [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter open.
+	[
+		presenter dependentsCheckBox state: true.
+		self assert: (presenter elementTree isExpanded: (presenter elementPathOf: 'Clap')) ] ensure: [
+		presenter withWindowDo: [ :window | window close ] ]
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	"The packages of the fixture are not loaded: level 2 says so"
@@ -335,6 +416,39 @@ StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	self deny: (self findingKinds includes: #unloadedPackage).
 	presenter codeCheckBox state: true.
 	self assert: (self findingKinds includes: #unloadedPackage)
+]
+
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
+
+	self useBaselineWithAnUnpinnedClap.
+	presenter repositoryAccess beNotCloned: 'github://o/clap'.
+	presenter cloneRepositoryOf: (presenter projectOfFinding: self unpinnedFinding).
+	self assert: (presenter repositoryAccess isCloned: 'github://o/clap')
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testDependentsMarkADependencyNotLoaded [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter labelOf: self clapChildren first) equals: 'Zork (v2.0.0) [not loaded]'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testDependentsMarkAProjectOfTheBaselineNotLoaded [
+
+	presenter baselineEnvironment: self newBaselineEnvironment.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0) [not loaded]'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testDependentsShowTheProjectsOfTheBaselineOfAProject [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	self assert: (self clapChildren collect: [ :each | each name ] as: Array) equals: #( 'Zork' )
 ]
 
 { #category : 'tests - opening' }
@@ -532,6 +646,18 @@ StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
 	self deny: presenter undoButton isEnabled
 ]
 
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testSelectingADependencyDescribesIt [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	presenter showElement: self clapChildren first.
+	self assert: presenter detailsText text asString equals: 'Project Zork, declared by BaselineOfClap
+repository: github://o/zork:v2.0.0/src
+not loaded: the image has no BaselineOfZork
+' withCRs
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testSelectingAFindingShowsItsLocation [
 
@@ -553,6 +679,14 @@ StBaselinerPresenterTest >> testSelectingAProfileShowsItsElements [
 
 	presenter profileList selectItem: (self profileNamed: 'gemstone').
 	self assert: self packageNames equals: #( 'Core' 'UI' 'Core-GemStone' )
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testSelectingAProfileShowsItsFindings [
+
+	self useBaselineWithAGemStoneFinding.
+	presenter profileList selectItem: (self profileNamed: 'gemstone').
+	self assert: self findingKinds equals: #( #undeclaredName )
 ]
 
 { #category : 'tests' }
@@ -608,7 +742,65 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 
 	self
 		assert: ((presenter actionsFor: (self elementNamed: 'Clap')) collect: [ :each | each key ] as: Array)
-		equals: #( 'Set the repository...' 'Change the tag...' 'Set what it loads...' 'Remove the project' )
+		equals: #( 'Set the repository...' 'Change the tag...' 'Groups to load...' 'Remove the project' )
+]
+
+{ #category : 'tests - browsing' }
+StBaselinerPresenterTest >> testTheBaselineClassOfTheImageIsTheClassNamedLikeTheBaseline [
+
+	presenter model: (BslBaselineDocument onClass: BaselineOfPharo).
+	self assert: presenter imageBaselineClass identicalTo: BaselineOfPharo
+]
+
+{ #category : 'tests - world menu' }
+StBaselinerPresenterTest >> testTheBaselineEditorAndTheReleaserComeJustAfterTheGitRepositoriesBrowser [
+
+	| labels start |
+	labels := self sourcesMenuLabels.
+	start := labels indexOf: 'Git Repositories Browser'.
+	self assert: (labels copyFrom: start to: start + 2) equals: #( 'Git Repositories Browser' 'Baseline Editor' 'Releaser' )
+]
+
+{ #category : 'tests - edit baseline' }
+StBaselinerPresenterTest >> testTheBaselineOfADependencyIsItsClassInTheImage [
+
+	| environment |
+	environment := self newBaselineEnvironment.
+	self
+		baseline: 'Clap'
+		declaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'
+		in: environment.
+	self baseline: 'Zork' declaring: 'spec package: ''Zork-Core''' in: environment.
+	presenter baselineEnvironment: environment.
+	presenter dependentsCheckBox state: true.
+	self assert: (presenter baselineClassOfProject: self clapChildren first) identicalTo: (environment at: #BaselineOfZork)
+]
+
+{ #category : 'tests - edit baseline' }
+StBaselinerPresenterTest >> testTheBaselineOfAProjectIsItsClassInTheImage [
+
+	self useLoadedClapDeclaring: 'spec package: ''Clap-Core'''.
+	self
+		assert: (presenter baselineClassOfProject: (self elementNamed: 'Clap'))
+		identicalTo: (presenter baselineEnvironment at: #BaselineOfClap)
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testTheCheckBoxesAreAboveTheTree [
+
+	| treeColumn |
+	treeColumn := presenter layout children second children first children first.
+	self assert: (treeColumn children first children collect: [ :each | each ] as: Array) equals: {
+		presenter codeCheckBox.
+		presenter dependentsCheckBox }.
+	self assert: treeColumn children second identicalTo: presenter elementTree
+]
+
+{ #category : 'tests - browsing' }
+StBaselinerPresenterTest >> testTheDeclarationToBrowseIsTheMethodDeclaringTheSelectedElement [
+
+	self selectElement: 'Core'.
+	self assert: presenter selectedDeclarationSelector equals: #baseline:
 ]
 
 { #category : 'tests - selection' }
@@ -632,6 +824,21 @@ StBaselinerPresenterTest >> testTheFindingsAreShown [
 	self assert: (self findingKinds includes: #undeclaredName)
 ]
 
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testTheFindingsAreThoseOfTheSelectedProfile [
+
+	self useBaselineWithAGemStoneFinding.
+	presenter profileList selectItem: (self profileNamed: 'pharo15').
+	self assert: presenter findingTable items isEmpty
+]
+
+{ #category : 'tests - dependent findings' }
+StBaselinerPresenterTest >> testTheFindingsDoNotDependOnTheSelectionByDefault [
+
+	self selectElement: 'Core'.
+	self assert: self findingKinds equals: #( #undeclaredName )
+]
+
 { #category : 'tests - selection' }
 StBaselinerPresenterTest >> testTheFirstProjectIsSelected [
 
@@ -647,6 +854,21 @@ StBaselinerPresenterTest >> testTheFirstProjectIsStillSelectedOnceTheWindowIsOpe
 	[ self assert: presenter elementTree selectedItem name equals: 'Clap' ] ensure: [ window close ]
 ]
 
+{ #category : 'tests - browsing' }
+StBaselinerPresenterTest >> testTheMenuOfABaselineNotInTheImageDoesNotBrowse [
+
+	self selectElement: 'Core'.
+	self deny: (self menuItemNames anySatisfy: [ :each | each beginsWith: 'Browse' ])
+]
+
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingNotOnAProjectOffersNoClone [
+
+	self
+		assert: (self findingMenuItemNames: (presenter findingTable items detect: [ :each | each kind = #undeclaredName ]))
+		equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
 
@@ -657,12 +879,51 @@ StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
 		equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
 ]
 
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingOnAClonedProjectOffersToUpdateItAndPinIt [
+
+	self useBaselineWithAnUnpinnedClap.
+	self assert: self findingMenuItemNames equals: #( 'Update the clone of github://o/clap' 'Pin Clap to a recent tag...' )
+]
+
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingOnAProjectNotClonedOffersToCloneIt [
+
+	self useBaselineWithAnUnpinnedClap.
+	presenter repositoryAccess beNotCloned: 'github://o/clap'.
+	self assert: self findingMenuItemNames equals: #( 'Clone github://o/clap' )
+]
+
+{ #category : 'tests - edit baseline' }
+StBaselinerPresenterTest >> testTheMenuOfALoadedProjectEditsItsBaseline [
+
+	self useLoadedClapDeclaring: 'spec package: ''Clap-Core'''.
+	self selectElement: 'Clap'.
+	self assert: (self menuItemNames includes: 'Edit baseline')
+]
+
+{ #category : 'tests - edit baseline' }
+StBaselinerPresenterTest >> testTheMenuOfAPackageDoesNotEditABaseline [
+
+	self useLoadedClapDeclaring: 'spec package: ''Clap-Core'''.
+	self selectElement: 'Core'.
+	self deny: (self menuItemNames includes: 'Edit baseline')
+]
+
 { #category : 'tests - release' }
 StBaselinerPresenterTest >> testTheMenuOfAPackageDoesNotOpenAReleaser [
 
 	self selectElement: 'Core'.
 	self deny:
 		((presenter elementMenu menuGroups flatCollect: [ :each | each menuItems ]) anySatisfy: [ :each | each name = 'Open Releaser' ])
+]
+
+{ #category : 'tests - edit baseline' }
+StBaselinerPresenterTest >> testTheMenuOfAProjectNotLoadedDoesNotEditItsBaseline [
+
+	presenter baselineEnvironment: self newBaselineEnvironment.
+	self selectElement: 'Clap'.
+	self deny: (self menuItemNames includes: 'Edit baseline')
 ]
 
 { #category : 'tests - release' }
@@ -672,6 +933,28 @@ StBaselinerPresenterTest >> testTheMenuOfAProjectOpensItsReleaser [
 	self
 		assert: (presenter elementMenu menuGroups last menuItems collect: [ :each | each name ] as: Array)
 		equals: #( 'Open Releaser' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheMenuOfAProjectSetsTheGroupsToLoad [
+
+	self selectElement: 'Clap'.
+	self assert: (self menuItemNames includes: 'Groups to load...')
+]
+
+{ #category : 'tests - browsing' }
+StBaselinerPresenterTest >> testTheMenuOfAnElementBrowsesTheBaselineClass [
+
+	presenter model: (BslBaselineDocument onClass: BaselineOfPharo).
+	presenter elementTree selectPath: #( 2 ).
+	self assert: (self menuItemNames includes: 'Browse BaselineOfPharo')
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheMenuOfTheProjectsRemovesTheRepositoryPaths [
+
+	presenter elementTree selectPath: { (presenter categories indexOf: #projects) }.
+	self assert: (self menuItemNames includes: 'Remove the source directory from the GitHub and GitLab repositories')
 ]
 
 { #category : 'tests - transformations' }
@@ -695,12 +978,19 @@ StBaselinerPresenterTest >> testTheProfilesAreThoseOfTheDocument [
 	self assert: presenter profileList selectedItem equals: BslProfile current
 ]
 
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testTheProjectOfAFindingIsTheProjectItIsAbout [
+
+	self useBaselineWithAnUnpinnedClap.
+	self assert: (presenter projectOfFinding: self unpinnedFinding) name equals: 'Clap'
+]
+
 { #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testTheSaveButtonComesJustAfterTheCheckBox [
+StBaselinerPresenterTest >> testTheSaveButtonComesJustAfterTheToolbar [
 
 	| row |
 	row := presenter layout children first.
-	self assert: (row children after: presenter codeCheckBox) identicalTo: presenter editToolbar.
+	self assert: (row children after: presenter toolbar) identicalTo: presenter editToolbar.
 	self assert: presenter editToolbar leftItems first identicalTo: presenter saveButton
 ]
 
@@ -749,6 +1039,15 @@ StBaselinerPresenterTest >> testTheSummaryCountsTheFindings [
 
 	presenter model: (self documentWithBaseline: 'spec author: ''me''. spec package: ''UI'' with: [ spec requires: #( ''Model'' ) ]').
 	self assert: presenter summaryLabel label equals: '1 error, 1 warning, 0 infos (level 1)'
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testTheSummaryCountsTheFindingsOfTheSelectedProfile [
+
+	self useBaselineWithAGemStoneFinding.
+	presenter profileList selectItem: (self profileNamed: 'gemstone').
+	presenter profileList selectItem: (self profileNamed: 'pharo15').
+	self assert: presenter summaryLabel label equals: 'No finding (level 1)'
 ]
 
 { #category : 'tests' }
@@ -813,6 +1112,15 @@ StBaselinerPresenterTest >> testTheUndoButtonIsEnabledWhenThereIsSomethingToUndo
 	self deny: presenter undoButton isEnabled
 ]
 
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testUncheckingDependentsRemovesTheChildren [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter dependentsCheckBox state: true.
+	presenter dependentsCheckBox state: false.
+	self assert: self clapChildren isEmpty
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 
@@ -822,11 +1130,42 @@ StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 	self assert: (self findingKinds includes: #undeclaredName)
 ]
 
+{ #category : 'tests - clones' }
+StBaselinerPresenterTest >> testUpdatingTheCloneOfTheProjectOfAFindingFetchesIt [
+
+	self useBaselineWithAnUnpinnedClap.
+	presenter updateCloneOf: (presenter projectOfFinding: self unpinnedFinding).
+	self assert: (presenter repositoryAccess fetches includes: 'github://o/clap')
+]
+
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testWithoutChangeNothingIsMarked [
 
 	self deny: (presenter windowTitle endsWith: '*').
 	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testWithoutDependentsAProjectHasNoChildren [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	self assert: self clapChildren isEmpty
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testWithoutDependentsAProjectIsNotMarked [
+
+	presenter baselineEnvironment: self newBaselineEnvironment.
+	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
+]
+
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testWithoutDependentsTheProjectsAreNotExpanded [
+
+	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
+	presenter open.
+	[ self deny: (presenter elementTree isExpanded: (presenter elementPathOf: 'Clap')) ] ensure: [
+		presenter withWindowDo: [ :window | window close ] ]
 ]
 
 { #category : 'tests - selection' }
@@ -839,6 +1178,12 @@ StBaselinerPresenterTest >> testWithoutProjectTheFirstPackageIsSelected [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> unpinnedFinding [
+
+	^ presenter findingTable items detect: [ :each | each kind = #unpinnedProject ]
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> useBaseline: aString [
 	"Look at a baseline declaring aString instead of the default declarations"
 
@@ -846,8 +1191,37 @@ StBaselinerPresenterTest >> useBaseline: aString [
 ]
 
 { #category : 'helpers' }
+StBaselinerPresenterTest >> useBaselineWithAGemStoneFinding [
+	"A baseline whose only finding, an undeclared requirement of Core-GemStone, concerns only the gemstone profile"
+
+	presenter model: (self documentWithBaseline:
+		 'spec package: ''Core''. spec for: #gemstone do: [ spec package: ''Core-GemStone'' with: [ spec requires: #( ''Zork'' ) ] ]')
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useBaselineWithAnUnpinnedClap [
+	"A baseline following the branch master of Clap, so with an #unpinnedProject finding on Clap, read through a record of the repositories that knows Clap"
+
+	presenter repositoryAccess: (BslRecordedRepositoryAccess new
+		 repository: 'github://o/clap' commits: #( 'First' );
+		 yourself).
+	presenter model: (self documentWithBaseline:
+		 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:master/src'' ]. spec package: ''Core'' with: [ spec requires: #( ''Clap'' ) ]')
+]
+
+{ #category : 'helpers' }
 StBaselinerPresenterTest >> useDocumentOnFile [
 	"Look at a document on a Tonel file, which can be saved, instead of one given as text"
 
 	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnFileWithBaseline: self declarations)
+]
+
+{ #category : 'helpers' }
+StBaselinerPresenterTest >> useLoadedClapDeclaring: aString [
+	"Read the dependencies from a private environment where Clap is loaded, its baseline declaring aString"
+
+	| environment |
+	environment := self newBaselineEnvironment.
+	self baseline: 'Clap' declaring: aString in: environment.
+	presenter baselineEnvironment: environment
 ]

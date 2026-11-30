@@ -19,7 +19,8 @@ StBaselinerReleasePresenter exampleNewToolsBaseliner
 
 ## Usage
 
-1. `StBaselinerReleasePresenter class>>openOnClass:` opens me on a `BaselineOf` class of the image, read from its Iceberg clone; `openOn:access:` on a document read through any `BslRepositoryAccess`. The ""Release..."" button of `StBaselinerPresenter` (`openRelease`) opens me on the baseline it shows.
+1. `StBaselinerReleasePresenter class>>openOnClass:` opens me on a `BaselineOf` class of the image, read from its Iceberg clone; `openOn:access:` on a document read through any `BslRepositoryAccess`. The ""Release..."" button of `StBaselinerPresenter` (`openRelease`) opens me on the baseline it shows. The ""Releaser"" item of the Sources menu of the world (`menuCommandOn:`, just after the Baseline Editor) asks for a `BaselineOf` class first (`openChoosingBaseline`).
+2b. The context menu of a flagged dependency (not supported, not ready, behind, with errors or read only: `isFlagged:`) also lists what the Baseliner offers on the findings about it in the baseline declaring it (`findingActionsFor:`, through a `StBaselinerPresenter` on that baseline): cloning or updating its clone happens at once; a fix or a new pin opens that Baseliner, to preview the change, then undo or save it. The tree shows the change after Refresh.
 2. Refresh (`refresh`) builds my tree again, reading every repository again, and shows the new one.
 3. Open... (`openFromImage`) asks for a `BaselineOf` class of the image (`StBaselinerPresenter class>>chooseBaselineClassFrom:`) and shows its release instead, its repositories read through the access of my current tree: I am also a standalone tool, not only a window of the Baseliner.
 
@@ -83,6 +84,27 @@ StBaselinerReleasePresenter class >> instanceRecorded [
 	^ self newApplication: SpApplication new model: BslReleaseTree instanceRecorded
 ]
 
+{ #category : 'world menu' }
+StBaselinerReleasePresenter class >> menuCommandOn: aBuilder [
+	"The Releaser in the Versioning group of the Sources menu, just after the Baseline Editor"
+
+	<worldMenu>
+	(aBuilder item: #Releaser)
+		parent: #Versioning;
+		order: 1.2;
+		iconName: #publish;
+		help: 'Release a project and its dependencies: tag them and pin their baselines to the new tags';
+		action: [ self openChoosingBaseline ]
+]
+
+{ #category : 'opening' }
+StBaselinerReleasePresenter class >> openChoosingBaseline [
+	"Ask for a BaselineOf class of the image and open its release window; nothing when cancelled"
+
+	(StBaselinerPresenter chooseBaselineClassFrom: (SpPresenter newApplication: StPharoApplication current)) ifNotNil: [
+		:baselineClass | self openOnClass: baselineClass ]
+]
+
 { #category : 'instance creation' }
 StBaselinerReleasePresenter class >> openOn: aDocument access: aRepositoryAccess [
 	"Open the release window of the baseline aDocument, whose repositories are read through aRepositoryAccess, in the Pharo application"
@@ -96,6 +118,16 @@ StBaselinerReleasePresenter class >> openOnClass: aBaselineClass [
 	"Open the release window of the BaselineOf class aBaselineClass of the image, released from its Iceberg clone"
 
 	^ self openOn: (BslBaselineDocument onClass: aBaselineClass) access: BslIcebergRepositoryAccess new
+]
+
+{ #category : 'private - findings' }
+StBaselinerReleasePresenter >> baselinerOnParentOf: aNode [
+	"A Baseliner, not opened, on the baseline declaring aNode (the one of its first parent), reading the repositories through my access; nil when that baseline cannot be read"
+
+	^ (self model baselineDocumentOf: aNode parents first) ifNotNil: [ :document |
+		  (StBaselinerPresenter newApplication: self application model: document)
+			  repositoryAccess: self model access;
+			  yourself ]
 ]
 
 { #category : 'actions' }
@@ -206,6 +238,23 @@ StBaselinerReleasePresenter >> expandProjects [
 	self model nodes do: [ :each | each children ifNotEmpty: [ projectTree expandPath: (self pathOf: each) ] ]
 ]
 
+{ #category : 'private - findings' }
+StBaselinerReleasePresenter >> findingActionsFor: aNode [
+	"Associations from a label to a block: for a flagged dependency, what the context menu of the findings about it in the baseline declaring it offers in the Baseliner. Acting on its clone happens at once; a change of that baseline (a fix, a new pin) opens a Baseliner on it, to preview the change, then undo or save it"
+
+	| baseliner |
+	(self isFlagged: aNode) ifFalse: [ ^ #(  ) ].
+	baseliner := (self baselinerOnParentOf: aNode) ifNil: [ ^ #(  ) ].
+	^ (baseliner findingsAbout: aNode name) flatCollect: [ :finding |
+		  (baseliner repositoryActionsFor: finding)
+		  ,
+			  ((finding fixes collect: [ :fix | fix description -> [ baseliner previewAndApply: fix ] ])
+			   , (baseliner pinActionsFor: finding) collect: [ :each |
+				   each key -> [
+					   baseliner open.
+					   each value value ] ]) ]
+]
+
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> iconOf: aNode [
 
@@ -275,6 +324,13 @@ StBaselinerReleasePresenter >> initializeWindow: aWindowPresenter [
 	aWindowPresenter
 		title: self windowTitle;
 		initialExtent: 950 @ 600
+]
+
+{ #category : 'private - findings' }
+StBaselinerReleasePresenter >> isFlagged: aNode [
+	"Whether aNode is a dependency that cannot be released as it is: not supported, not ready, behind, with errors or read only"
+
+	^ aNode isRoot not and: [ (#( #upToDate #needsRelease ) includes: aNode state) not ]
 ]
 
 { #category : 'private - columns' }
@@ -368,7 +424,7 @@ StBaselinerReleasePresenter >> planButton [
 
 { #category : 'private - menus' }
 StBaselinerReleasePresenter >> projectMenu [
-	"A menu with the actions on the selected project of the tree: browse the code of its baseline (when loaded in the image), or edit it in the Baseliner"
+	"A menu with the actions on the selected project of the tree: browse the code of its baseline (when loaded in the image), or edit it in the Baseliner; for a flagged dependency, the actions the Baseliner offers on the findings about it (findingActionsFor:)"
 
 	| menu node |
 	menu := self newMenu.
@@ -388,6 +444,13 @@ StBaselinerReleasePresenter >> projectMenu [
 					icon: (self iconNamed: #edit);
 					help: 'Open the Baseliner on the baseline of the selected project';
 					action: [ self editBaselineOf: node ] ] ].
+	(self findingActionsFor: node) ifNotEmpty: [ :actions |
+		menu addGroup: [ :group |
+			actions do: [ :each |
+				group addItem: [ :item |
+					item
+						name: each key;
+						action: each value ] ] ] ].
 	^ menu
 ]
 

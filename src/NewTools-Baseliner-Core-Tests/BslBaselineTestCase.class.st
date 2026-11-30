@@ -16,6 +16,25 @@ BslBaselineTestCase class >> isAbstract [
 	^ self = BslBaselineTestCase
 ]
 
+{ #category : 'helpers' }
+BslBaselineTestCase >> baseline: aName declaring: aString in: anEnvironment [
+	"Bind in anEnvironment a class BaselineOf<aName>, built without being installed, whose baseline: method declares aString"
+
+	| baselineClass |
+	baselineClass := (BaselineOf << ('BaselineOf' , aName) asSymbol)
+		                 environment: anEnvironment;
+		                 build.
+	baselineClass
+		compile: ('baseline: spec
+	<baseline>
+	spec for: #common do: [ {1} ]' format: { aString })
+		classified: #baselines
+		withStamp: nil
+		notifying: nil
+		logSource: false.
+	anEnvironment at: baselineClass name put: baselineClass
+]
+
 { #category : 'fixtures' }
 BslBaselineTestCase >> baselineMethodWith: aString [
 	"The source of a baseline method declaring aString in a block for #common"
@@ -98,6 +117,18 @@ BaselineOfBslFixture >> declareProjectsIn: spec [
 	spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/clap-st:v1.0.0/src'' ]
 ]
 '
+]
+
+{ #category : 'helpers' }
+BslBaselineTestCase >> newBaselineEnvironment [
+	"A private environment to bind baseline classes in, built without being installed: they leave no trace in the image"
+
+	| environment |
+	environment := SystemEnvironment new.
+	environment codeChangeAnnouncer: Announcer new.
+	environment at: #FixedLayout put: FixedLayout.
+	environment at: #BaselineOf put: BaselineOf.
+	^ environment
 ]
 
 { #category : 'fixtures' }

@@ -20,6 +20,12 @@ StBaselinerReleasePresenterTest >> clap [
 ]
 
 { #category : 'helpers' }
+StBaselinerReleasePresenterTest >> findingActionNamesOf: aName [
+
+	^ (presenter findingActionsFor: (tree nodeNamed: aName)) collect: [ :each | each key ] as: Array
+]
+
+{ #category : 'helpers' }
 StBaselinerReleasePresenterTest >> selectClap [
 	"Clap is the first dependency of the root"
 
@@ -32,6 +38,22 @@ StBaselinerReleasePresenterTest >> setUp [
 	super setUp.
 	tree := BslReleaseTree instanceRecorded.
 	presenter := StBaselinerReleasePresenter newApplication: SpApplication new model: tree
+]
+
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testAFlaggedProjectOffersTheActionsOfItsFindings [
+
+	self useTreeWithAProjectOnABranch.
+	self
+		assert: (self findingActionNamesOf: 'Zork')
+		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' )
+]
+
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testAProjectNotFlaggedOffersNoActionOfFindings [
+
+	self useTreeWithAProjectOnABranch.
+	self assert: (self findingActionNamesOf: 'Clap') isEmpty
 ]
 
 { #category : 'tests - selection' }
@@ -291,6 +313,16 @@ StBaselinerReleasePresenterTest >> testTheColumnsShowTheTexts [
 		equals: (presenter textColumns collect: [ :each | each key key ] as: Array)
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testTheMenuOfAFlaggedProjectListsTheActionsOfItsFindings [
+
+	self useTreeWithAProjectOnABranch.
+	presenter projectTree selectItem: (tree nodeNamed: 'Zork').
+	self
+		assert: (presenter projectMenu menuGroups last menuItems collect: [ :each | each name ] as: Array)
+		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' )
+]
+
 { #category : 'tests - baselines' }
 StBaselinerReleasePresenterTest >> testTheMenuOfAProjectBrowsesAndEditsItsBaseline [
 
@@ -370,6 +402,13 @@ StBaselinerReleasePresenterTest >> testTheRootOfTheTreeIsTheOnlyRoot [
 	self assert: presenter projectTree roots asArray equals: { tree root }
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testTheRootOffersNoActionOfFindings [
+
+	self useTreeWithAProjectOnABranch.
+	self assert: (self findingActionNamesOf: 'Root') isEmpty
+]
+
 { #category : 'tests - selection' }
 StBaselinerReleasePresenterTest >> testTheTagOfAProjectNotSelectedCannotBeChosen [
 
@@ -402,8 +441,43 @@ StBaselinerReleasePresenterTest >> testTheWindowOpens [
 	[ self assert: window isOpen ] ensure: [ window close ]
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerReleasePresenterTest >> testUpdatingTheCloneFromAFlaggedProjectFetchesIt [
+
+	self useTreeWithAProjectOnABranch.
+	((presenter findingActionsFor: (tree nodeNamed: 'Zork')) detect: [ :each | each key beginsWith: 'Update' ]) value value.
+	self assert: (tree access fetches occurrencesOf: 'github://pharo-contributions/Zork') equals: 2
+]
+
 { #category : 'helpers' }
 StBaselinerReleasePresenterTest >> textsOf: aNode [
 
 	^ (presenter textsOf: aNode) asArray
+]
+
+{ #category : 'helpers' }
+StBaselinerReleasePresenterTest >> useTreeWithAProjectOnABranch [
+	"Root pins Clap, whose baseline makes Zork follow the branch master: Zork is not supported, and the Baseliner finds Zork unpinned in the baseline of Clap"
+
+	| access rootDeclarations |
+	access := BslRecordedRepositoryAccess new.
+	access repository: 'github://pharo-contributions/Zork' commits: #( 'First' ).
+	BslReleaseTree
+		demoRecord: 'Clap'
+		in: access
+		commits: #( 'First' )
+		declaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://pharo-contributions/Zork:master/src'' ].'.
+	rootDeclarations := BslReleaseTree demoPin: 'Clap' at: 'v1.0.0'.
+	BslReleaseTree
+		demoRecord: 'Root'
+		in: access
+		commits: #( 'First' )
+		declaring: rootDeclarations.
+	tree := (BslReleaseTree
+		         on: (BslBaselineDocument onTonelString: (BslReleaseTree demoBaselineOf: 'Root' declaring: rootDeclarations))
+		         projectUrl: (BslReleaseTree demoUrlOf: 'Root')
+		         access: access)
+		        build;
+		        yourself.
+	presenter := StBaselinerReleasePresenter newApplication: SpApplication new model: tree
 ]

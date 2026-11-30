@@ -50,6 +50,19 @@ BslProjectTransformationTest >> testRemoveProjectRemovesItsUses [
 	self assert: (BslRemoveProject name: 'Clap') gives: { self fixtureLines second. 'spec package: ''UI'' with: [ spec requires: #( ''Core'' ) ].' } , self fixtureLines allButFirst allButFirst allButFirst
 ]
 
+{ #category : 'tests' }
+BslProjectTransformationTest >> testRemoveRepositoryPaths [
+
+	document := self documentDeclaring: #( 'spec baseline: ''A'' with: [ spec repository: ''github://o/a:v1.0.0/src'' ].'
+		               'spec baseline: ''B'' with: [ spec repository: ''gitlab://gitlab.inria.fr:RMOD/b/src/main'' ].'
+		               'spec baseline: ''C'' with: [ spec repository: ''github://o/c'' ].'
+		               'spec baseline: ''D'' with: [ spec repository: ''filetree:///tmp/d/src'' ].' ).
+	self assert: BslRemoveRepositoryPaths new gives: #( 'spec baseline: ''A'' with: [ spec repository: ''github://o/a:v1.0.0'' ].'
+		   'spec baseline: ''B'' with: [ spec repository: ''gitlab://gitlab.inria.fr:RMOD/b'' ].'
+		   'spec baseline: ''C'' with: [ spec repository: ''github://o/c'' ].'
+		   'spec baseline: ''D'' with: [ spec repository: ''filetree:///tmp/d/src'' ].' )
+]
+
 { #category : 'tests - errors' }
 BslProjectTransformationTest >> testRemovingAPackageAsAProjectIsRefused [
 
@@ -60,6 +73,13 @@ BslProjectTransformationTest >> testRemovingAPackageAsAProjectIsRefused [
 BslProjectTransformationTest >> testRemovingObsoleteApiFromABaselineWithoutIsRefused [
 
 	self assertRefused: BslRemoveObsoleteApi new
+]
+
+{ #category : 'tests - errors' }
+BslProjectTransformationTest >> testRemovingRepositoryPathsWithoutAnyIsRefused [
+
+	document := self documentDeclaring: #( 'spec baseline: ''C'' with: [ spec repository: ''github://o/c:v1.0.0'' ].' ).
+	self assertRefused: BslRemoveRepositoryPaths new
 ]
 
 { #category : 'tests' }
@@ -90,6 +110,41 @@ BslProjectTransformationTest >> testSetProjectRepository [
 	self assert: (BslSetProjectRepository project: 'Clap' repository: 'github://o/clap:v1.1.0/src') gives: (self fixtureLines copy
 			 at: 1 put: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.1.0/src'' ].';
 			 yourself)
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testSetTheLoadsOfACopyChangesTheCopy [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].' ).
+	self
+		assert: (BslSetProjectLoads project: 'W Tools' loads: #( 'Core' ))
+		gives: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+			   'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Core'' ) ].' )
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testSetTheRepositoryOfACopyChangesTheRepositoryOfItsSource [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].' ).
+	self
+		assert: (BslSetProjectRepository project: 'W Tools' repository: 'github://o/w:v1.1.0/src')
+		gives: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.1.0/src'' ].'
+			   'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].' )
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testSetTheRepositoryOfACopyOfACopyChangesTheRepositoryOfTheFirstSource [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].'
+		               'spec project: ''W Tools Tests'' copyFrom: ''W Tools'' with: [ spec loads: #( ''Tests'' ) ].' ).
+	self
+		assert: (BslSetProjectRepository project: 'W Tools Tests' repository: 'github://o/w:v1.1.0/src')
+		gives: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.1.0/src'' ].'
+			   'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].'
+			   'spec project: ''W Tools Tests'' copyFrom: ''W Tools'' with: [ spec loads: #( ''Tests'' ) ].' )
 ]
 
 { #category : 'tests - errors' }
