@@ -40,7 +40,6 @@ Class {
 		'profileList',
 		'codeCheckBox',
 		'elementTree',
-		'detailsText',
 		'sourceCode',
 		'findingTable',
 		'report',
@@ -56,7 +55,8 @@ Class {
 		'dependentsCheckBox',
 		'allCheckBox',
 		'requirementGraph',
-		'requirerLengths'
+		'requirerLengths',
+		'requirerList'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -208,17 +208,17 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 ]
 
 { #category : 'private - menus' }
-StBaselinerPresenter >> addBrowseGroupTo: aMenu [
-	"Browsing the baseline class of the selected element, when the image has it"
+StBaselinerPresenter >> addBrowseGroupTo: aMenu for: anItem [
+	"Browsing the baseline class of anItem, when the image has it"
 
-	(self classToBrowseFor: elementTree selectedItem) ifNotNil: [ :aClass |
+	(self classToBrowseFor: anItem) ifNotNil: [ :aClass |
 		aMenu addGroup: [ :group |
 			group addItem: [ :item |
 				item
 					name: 'Browse ' , aClass name;
 					icon: (self iconNamed: #smallSystemBrowser);
 					help: 'Browse the baseline class, on the method declaring this element';
-					action: [ self browseBaselineClass ] ] ] ]
+					action: [ self browseBaselineClassOf: anItem ] ] ] ]
 ]
 
 { #category : 'private - menus' }
@@ -310,9 +310,16 @@ StBaselinerPresenter >> baselineEnvironment: anEnvironment [
 StBaselinerPresenter >> browseBaselineClass [
 	"Browse the baseline class of the selected element, on the method declaring it when it has one"
 
+	self browseBaselineClassOf: elementTree selectedItem
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> browseBaselineClassOf: anItem [
+	"Browse the baseline class of anItem, on the method declaring it when it has one"
+
 	| aClass selector |
-	aClass := (self classToBrowseFor: elementTree selectedItem) ifNil: [ ^ self ].
-	selector := self selectedDeclarationSelector.
+	aClass := (self classToBrowseFor: anItem) ifNil: [ ^ self ].
+	selector := self declarationSelectorOf: anItem.
 	(selector isNotNil and: [ aClass includesSelector: selector ]) ifTrue: [ ^ (aClass >> selector) browse ].
 	aClass browse
 ]
@@ -430,18 +437,25 @@ StBaselinerPresenter >> colorOf: anItem [
 ]
 
 { #category : 'initialization' }
-StBaselinerPresenter >> connectPresenters [
+StBaselinerPresenter >> connectElementTree [
 
-	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
-	codeCheckBox whenChangedDo: [ self validateBaseline ].
-	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
-	allCheckBox whenChangedDo: [ self showFindings ].
 	elementTree whenSelectedItemChangedDo: [ :each |
 		self showElement: each.
 		self showRequirersOfSelection ].
 	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
 	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
+	requirerList whenSelectedItemChangedDo: [ :chain | chain ifNotNil: [ self showUseOf: chain ] ]
+]
+
+{ #category : 'initialization' }
+StBaselinerPresenter >> connectPresenters [
+
+	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
+	codeCheckBox whenChangedDo: [ self validateBaseline ].
+	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
+	allCheckBox whenChangedDo: [ self showFindings ].
+	self connectElementTree.
 	findingTable whenSelectedItemChangedDo: [ :each | each ifNotNil: [ self showFinding: each ] ]
 ]
 
@@ -454,6 +468,16 @@ StBaselinerPresenter >> count: anInteger of: aNoun [
 		  (anInteger = 1
 			   ifTrue: [ aNoun ]
 			   ifFalse: [ aNoun , 's' ]) }
+]
+
+{ #category : 'private - browsing' }
+StBaselinerPresenter >> declarationSelectorOf: anItem [
+	"The selector of the method declaring anItem under the shown profile; nil for a category, a dependency or an element without declaration"
+
+	(anItem isNil or: [ anItem isString or: [ self isDependency: anItem ] ]) ifTrue: [ ^ nil ].
+	^ (self model declarationsNamed: anItem name in: self profile)
+		  ifEmpty: [ nil ]
+		  ifNotEmpty: [ :declarations | declarations first location selector ]
 ]
 
 { #category : 'private - tree' }
@@ -491,7 +515,7 @@ StBaselinerPresenter >> defaultLayout [
 					     yourself);
 				    add: (SpPanedLayout newTopToBottom
 					     positionOfSlider: 30 percent;
-					     add: detailsText;
+					     add: requirerList;
 					     add: sourceCode;
 					     yourself);
 				    yourself);
@@ -543,39 +567,6 @@ StBaselinerPresenter >> dependencyNodeOf: aProjectSpec [
 StBaselinerPresenter >> dependentsCheckBox [
 
 	^ dependentsCheckBox
-]
-
-{ #category : 'private - details' }
-StBaselinerPresenter >> describe: aSpec [
-	"What the baseline says of aSpec under the profile shown, and where; then the elements needing it"
-
-	^ String streamContents: [ :stream |
-		  stream
-			  nextPutAll: (self kindOf: aSpec);
-			  space;
-			  nextPutAll: aSpec name;
-			  cr.
-		  (self propertiesOf: aSpec) do: [ :each |
-			  stream
-				  nextPutAll: each key;
-				  nextPutAll: ': ';
-				  nextPutAll: each value;
-				  cr ].
-		  (self model declarationsNamed: aSpec name in: self profile) do: [ :each |
-			  stream
-				  nextPutAll: 'declared in: ';
-				  nextPutAll: each selector;
-				  nextPutAll: ' (for: ';
-				  nextPutAll: (' > ' join: (each attributeLevels collect: [ :level | ' ' join: level ]));
-				  nextPutAll: ')';
-				  cr ].
-		  self printRequirersOf: aSpec on: stream ]
-]
-
-{ #category : 'accessing - presenters' }
-StBaselinerPresenter >> detailsText [
-
-	^ detailsText
 ]
 
 { #category : 'private - showing' }
@@ -636,21 +627,16 @@ StBaselinerPresenter >> elementActivated: anItem [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> elementMenu [
-	"A menu with the actions on the selected element of the tree; editing the baseline of a project in another Baseliner; browsing the baseline class when the image has it; for a project, also opening its releaser"
+	"A menu with the actions on the selected element of the tree"
 
-	| menu selected |
-	menu := self newMenu.
-	selected := elementTree selectedItem ifNil: [ ^ menu ].
-	menu addGroup: [ :group |
-		(self actionsFor: selected) do: [ :each |
-			group addItem: [ :item |
-				item
-					name: each key;
-					action: [ self previewAndApply: each value value ] ] ] ].
-	self addEditBaselineGroupTo: menu for: selected.
-	self addBrowseGroupTo: menu.
-	self addReleaserGroupTo: menu for: selected.
-	^ menu
+	^ self menuFor: elementTree selectedItem
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> elementNamed: aName [
+	"The package, group or project of the profile shown named aName; nil when there is none"
+
+	^ (self categories flatCollect: [ :each | self elementsIn: each ]) detect: [ :each | each name = aName ] ifNone: [ nil ]
 ]
 
 { #category : 'private - tree' }
@@ -670,6 +656,15 @@ StBaselinerPresenter >> elementPathOf: aName [
 StBaselinerPresenter >> elementTree [
 
 	^ elementTree
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> elementTreeHelp [
+	"The tooltip of the tree: what bold and italic say about the element selected"
+
+	^ 'Select an element to see who needs it.
+Bold: names the selected element in its requires: (or in its members, for a group).
+Italic: needs it only through other elements.'
 ]
 
 { #category : 'private - tree' }
@@ -785,9 +780,7 @@ StBaselinerPresenter >> initializePresenters [
 			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively. They are shaded: they cannot be edited here';
 		                      yourself.
 	elementTree := self newElementTree.
-	detailsText := self newText
-		               beNotEditable;
-		               yourself.
+	requirerList := self newRequirerList.
 	"The sources shown are methods of a BaselineOf class: styled as such, their pattern and their arguments are known"
 	sourceCode := self newCode
 		              beForBehavior: BaselineOf;
@@ -942,6 +935,25 @@ StBaselinerPresenter >> listedFindings [
 ]
 
 { #category : 'private - menus' }
+StBaselinerPresenter >> menuFor: anItem [
+	"A menu with the actions on anItem, an element of the tree; editing the baseline of a project in another Baseliner; browsing the baseline class when the image has it; for a project, also opening its releaser"
+
+	| menu |
+	menu := self newMenu.
+	anItem ifNil: [ ^ menu ].
+	menu addGroup: [ :group |
+		(self actionsFor: anItem) do: [ :each |
+			group addItem: [ :item |
+				item
+					name: each key;
+					action: [ self previewAndApply: each value value ] ] ] ].
+	self addEditBaselineGroupTo: menu for: anItem.
+	self addBrowseGroupTo: menu for: anItem.
+	self addReleaserGroupTo: menu for: anItem.
+	^ menu
+]
+
+{ #category : 'private - menus' }
 StBaselinerPresenter >> methodTemplateFor: aDoItRemoval [
 	"The source of a new method for the doit of aDoItRemoval: its selector, the arguments Metacello passes (the loader, the package spec) named, and a comment saying when it runs"
 
@@ -987,7 +999,7 @@ StBaselinerPresenter >> modelChanged [
 
 { #category : 'initialization' }
 StBaselinerPresenter >> newElementTree [
-	"The packages, groups and projects of the baseline by category. The elements needing the selected one are in bold when they name it, in italic when they need it through others"
+	"The packages, groups and projects of the baseline by category. The elements needing the selected one come first, in bold when they name it, in italic when they need it through others"
 
 	^ self newTree
 		  display: [ :each | self labelOf: each ];
@@ -998,6 +1010,7 @@ StBaselinerPresenter >> newElementTree [
 		  displayItalic: [ :each | self isIndirectRequirer: each ];
 		  children: [ :each | self childrenOf: each ];
 		  contextMenu: [ self elementMenu ];
+		  help: self elementTreeHelp;
 		  yourself
 ]
 
@@ -1023,6 +1036,19 @@ StBaselinerPresenter >> newFindingTable [
 			   width: 120;
 			   yourself);
 		  addColumn: (SpStringTableColumn title: 'Finding' evaluated: [ :each | each text ]);
+		  yourself
+]
+
+{ #category : 'initialization' }
+StBaselinerPresenter >> newRequirerList [
+	"The packages and groups needing the element selected in the tree, each with the chain leading to it"
+
+	^ self newList
+		  display: [ :chain | self requirerChainText: chain ];
+		  displayIcon: [ :chain | (self elementNamed: chain first) ifNotNil: [ :spec | self iconOf: spec ] ];
+		  help:
+			  'The packages and groups needing the element selected in the tree. Select one to see where it names it, or the element leading to it';
+		  contextMenu: [ self requirerMenu ];
 		  yourself
 ]
 
@@ -1152,26 +1178,6 @@ StBaselinerPresenter >> previewAndApply: aTransformation [
 	dialog isOk ifTrue: [ self applyTransformation: aTransformation ]
 ]
 
-{ #category : 'private - requirers' }
-StBaselinerPresenter >> printRequirersOf: aSpec on: aStream [
-	"The elements needing aSpec under the profile shown: the packages and projects, then the groups loading it, each with the chain leading to it"
-
-	| graph |
-	graph := self requirementGraph ifNil: [ ^ self ].
-	{
-		('required by:' -> (graph requirerChainsOf: aSpec name)).
-		('loaded by the groups:' -> (graph groupChainsOf: aSpec name)) } do: [ :section |
-			section value ifNotEmpty: [ :chains |
-				aStream
-					nextPutAll: section key;
-					cr.
-				chains do: [ :each |
-					aStream
-						nextPutAll: '  ';
-						nextPutAll: (self requirerChainText: each);
-						cr ] ] ]
-]
-
 { #category : 'accessing' }
 StBaselinerPresenter >> profile [
 	"The profile whose elements the tree shows"
@@ -1204,22 +1210,6 @@ StBaselinerPresenter >> projectUrlOfFinding: aFinding [
 
 	^ (self projectOfFinding: aFinding) ifNotNil: [ :project |
 		  (self repositoryDescriptionOf: project) ifNotNil: [ :description | description projectUrl ] ]
-]
-
-{ #category : 'private - details' }
-StBaselinerPresenter >> propertiesOf: aSpec [
-	"Labels and values of what is declared for aSpec, without the empty ones"
-
-	| declared |
-	declared := aSpec isProjectReferenceSpec
-		            ifTrue: [
-			            (aSpec referencedSpec repositoryDescriptions collect: [ :each | 'repository' -> each ] as: Array)
-			            , { ('loads' -> (', ' join: (aSpec referencedSpec loads ifNil: [ #(  ) ]))) } ]
-		            ifFalse: [
-			            aSpec isPackageSpec
-				            ifTrue: [ { ('requires' -> (', ' join: aSpec requires)) } ]
-				            ifFalse: [ { ('includes' -> (', ' join: aSpec includes)) } ] ].
-	^ declared reject: [ :each | each value isEmpty ]
 ]
 
 { #category : 'private - findings' }
@@ -1322,26 +1312,54 @@ StBaselinerPresenter >> requirerChainText: aChain [
 ]
 
 { #category : 'private - requirers' }
+StBaselinerPresenter >> requirerChainsOf: aName [
+	"The chains from each element needing the element aName to it, the groups included"
+
+	^ self requirementGraph ifNil: [ #(  ) ] ifNotNil: [ :graph | (graph requirerChainsOf: aName) , (graph groupChainsOf: aName) ]
+]
+
+{ #category : 'private - requirers' }
 StBaselinerPresenter >> requirerChainsOfSelection [
 	"The chains from each element needing the element selected in the tree to it, the groups included"
 
 	| name |
 	name := self selectedElementName ifNil: [ ^ #(  ) ].
 	(self isDependency: elementTree selectedItem) ifTrue: [ ^ #(  ) ].
-	^ self requirementGraph ifNil: [ #(  ) ] ifNotNil: [ :graph | (graph requirerChainsOf: name) , (graph groupChainsOf: name) ]
+	^ self requirerChainsOf: name
 ]
 
 { #category : 'private - requirers' }
 StBaselinerPresenter >> requirerLengths [
-	"From the name of each element needing the element selected in the tree to the length of its chain to it, computed once per selection: every row of the tree asks it"
+	"From the name of each element needing the element selected in the tree to the length of its chain to it"
 
-	| name |
-	name := self selectedElementName.
-	(requirerLengths isNotNil and: [ requirerLengths key = name ]) ifTrue: [ ^ requirerLengths value ].
-	requirerLengths := name -> (self requirerChainsOfSelection inject: Dictionary new into: [ :lengths :each |
-		                    lengths at: each first put: each size.
-		                    lengths ]).
-	^ requirerLengths value
+	| item |
+	item := elementTree selectedItem.
+	(item isNil or: [ item isString or: [ self isDependency: item ] ]) ifTrue: [ ^ Dictionary new ].
+	^ self requirerLengthsOf: item name
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> requirerLengthsOf: aName [
+	"From the name of each element needing the element aName to the length of its chain to it (2 when it names it), computed once per element and profile: every row of the tree asks it"
+
+	requirerLengths ifNil: [ requirerLengths := Dictionary new ].
+	^ requirerLengths at: aName ifAbsentPut: [
+		  (self requirerChainsOf: aName) inject: Dictionary new into: [ :lengths :each |
+			  lengths at: each first put: each size.
+			  lengths ] ]
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> requirerList [
+
+	^ requirerList
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> requirerMenu [
+	"The menu of the element selected in the list of requirers: the one it has in the tree"
+
+	^ self menuFor: (requirerList selectedItem ifNotNil: [ :chain | self elementNamed: chain first ])
 ]
 
 { #category : 'accessing' }
@@ -1407,12 +1425,7 @@ StBaselinerPresenter >> selectElementNamed: aName [
 StBaselinerPresenter >> selectedDeclarationSelector [
 	"The selector of the method declaring the selected element under the shown profile; nil for a category, a dependency or an element without declaration"
 
-	| item |
-	item := elementTree selectedItem.
-	(item isNil or: [ item isString or: [ self isDependency: item ] ]) ifTrue: [ ^ nil ].
-	^ (self model declarationsNamed: item name in: self profile)
-		  ifEmpty: [ nil ]
-		  ifNotEmpty: [ :declarations | declarations first location selector ]
+	^ self declarationSelectorOf: elementTree selectedItem
 ]
 
 { #category : 'private - findings' }
@@ -1433,38 +1446,14 @@ StBaselinerPresenter >> show: aString in: aTextTool tries: anInteger [
 	anInteger > 0 ifTrue: [ self currentWorld defer: [ self show: aString in: aTextTool tries: anInteger - 1 ] ]
 ]
 
-{ #category : 'private - dependents' }
-StBaselinerPresenter >> showDependency: aNode [
-	"Show what the baseline of its parent declares of the project of aNode, and why its own dependencies cannot be shown. Its declaration belongs to another baseline: no source is shown"
-
-	detailsText text: (String streamContents: [ :stream |
-		 stream
-			 nextPutAll: 'Project ';
-			 nextPutAll: aNode name;
-			 nextPutAll: ', declared by BaselineOf';
-			 nextPutAll: aNode ancestors last;
-			 cr.
-		 (self propertiesOf: aNode spec) do: [ :each |
-			 stream
-				 nextPutAll: each key;
-				 nextPutAll: ': ';
-				 nextPutAll: each value;
-				 cr ].
-		 aNode stateExplanation ifNotNil: [ :explanation |
-			 stream
-				 nextPutAll: explanation;
-				 cr ] ]).
-	sourceCode text: ''
-]
-
 { #category : 'private - showing' }
 StBaselinerPresenter >> showElement: anItem [
-	"Show the details of anItem, a spec or a dependency, and its declaration; without All, list only its findings"
+	"Show the declaration of anItem, a spec or a dependency, and the elements needing it; without All, list only its findings"
 
 	allCheckBox state ifFalse: [ self showFindings ].
-	(anItem isNil or: [ anItem isString ]) ifTrue: [ ^ detailsText text: '' ].
-	(self isDependency: anItem) ifTrue: [ ^ self showDependency: anItem ].
-	detailsText text: (self describe: anItem).
+	requirerList items: self requirerChainsOfSelection.
+	(anItem isNil or: [ anItem isString ]) ifTrue: [ ^ self ].
+	(self isDependency: anItem) ifTrue: [ ^ sourceCode text: '' ].
 	(self model declarationsNamed: anItem name in: self profile) ifNotEmpty: [ :declarations |
 		self showLocation: declarations first location ]
 ]
@@ -1516,6 +1505,15 @@ StBaselinerPresenter >> showRequirersOfSelection [
 	"Draw the rows of the tree again: the elements needing the element selected are in bold when they name it, in italic when they need it through others"
 
 	elementTree refresh
+]
+
+{ #category : 'private - requirers' }
+StBaselinerPresenter >> showUseOf: aChain [
+	"Show where the first element of aChain names the next one, in its requires: or among its members"
+
+	(self model declarationsNamed: aChain first in: self profile) do: [ :declaration |
+		(declaration node allChildren detect: [ :node | node isLiteralNode and: [ node value = aChain second ] ] ifNone: [ nil ])
+			ifNotNil: [ :node | ^ self showLocation: (BslSourceLocation selector: declaration selector node: node) ] ]
 ]
 
 { #category : 'private - findings' }

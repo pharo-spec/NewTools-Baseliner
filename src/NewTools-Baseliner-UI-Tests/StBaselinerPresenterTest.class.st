@@ -54,16 +54,6 @@ StBaselinerPresenterTest >> declarations [
 ]
 
 { #category : 'helpers' }
-StBaselinerPresenterTest >> detailLinesAfter: aString count: anInteger [
-
-	| lines index |
-	lines := presenter detailsText text asString lines.
-	index := lines indexOf: aString.
-	index = 0 ifTrue: [ ^ #(  ) ].
-	^ (lines copyFrom: index + 1 to: (index + anInteger min: lines size)) asArray
-]
-
-{ #category : 'helpers' }
 StBaselinerPresenterTest >> elementNamed: aName [
 
 	^ (#( #projects #packages #groups ) flatCollect: [ :each | presenter elementsIn: each ]) detect: [ :each | each name = aName ]
@@ -165,6 +155,12 @@ StBaselinerPresenterTest >> releaseAnswering: aBoolean [
 		during: [ release := presenter openRelease ].
 	release ifNotNil: [ release window close ].
 	^ release
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> requirerLines [
+
+	^ presenter requirerList items collect: [ :each | presenter requirerList display value: each ]
 ]
 
 { #category : 'helpers' }
@@ -733,16 +729,13 @@ StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
 	self deny: presenter undoButton isEnabled
 ]
 
-{ #category : 'tests - dependents' }
-StBaselinerPresenterTest >> testSelectingADependencyDescribesIt [
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingADirectRequirerShowsWhereItNamesTheElement [
 
-	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
-	presenter dependentsCheckBox state: true.
-	presenter showElement: self clapChildren first.
-	self assert: presenter detailsText text asString equals: 'Project Zork, declared by BaselineOfClap
-repository: github://o/zork:v2.0.0/src
-not loaded: the image has no BaselineOfZork
-' withCRs
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	presenter requirerList selectIndex: 1.
+	self assert: presenter sourceCode selectedText equals: '''PolyMath'''
 ]
 
 { #category : 'tests' }
@@ -755,18 +748,11 @@ StBaselinerPresenterTest >> testSelectingAFindingShowsItsLocation [
 ]
 
 { #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testSelectingAPackageNobodyNeedsShowsNoRequirers [
+StBaselinerPresenterTest >> testSelectingAPackageNobodyNeedsListsNoRequirer [
 
 	self useGraphGenerators.
 	self selectElement: 'Generators-Tests'.
-	self deny: (presenter detailsText text asString includesSubstring: 'required by')
-]
-
-{ #category : 'tests' }
-StBaselinerPresenterTest >> testSelectingAPackageShowsItsDetails [
-
-	self selectElement: 'UI'.
-	self assert: (presenter detailsText text asString includesSubstring: 'requires: Core, Model')
+	self assert: presenter requirerList items isEmpty
 ]
 
 { #category : 'tests' }
@@ -784,31 +770,16 @@ StBaselinerPresenterTest >> testSelectingAProfileShowsItsFindings [
 	self assert: self findingKinds equals: #( #undeclaredName )
 ]
 
-{ #category : 'tests' }
-StBaselinerPresenterTest >> testSelectingAProjectShowsItsRepository [
-
-	self selectElement: 'Clap'.
-	self assert: (presenter detailsText text asString includesSubstring: 'github://o/clap:v1.0.0')
-]
-
 { #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testSelectingAProjectShowsTheGroupsLoadingIt [
+StBaselinerPresenterTest >> testSelectingAProjectListsThePackagesAndGroupsNeedingIt [
 
 	self useGraphGenerators.
 	self selectElement: 'PolyMath'.
 	self
-		assert: (self detailLinesAfter: 'loaded by the groups:' count: 2)
-		equals: #( '  GraphGenerators → Generators' '  full → GraphGenerators → Generators' )
-]
-
-{ #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testSelectingAProjectShowsThePackagesRequiringIt [
-
-	self useGraphGenerators.
-	self selectElement: 'PolyMath'.
-	self
-		assert: (self detailLinesAfter: 'required by:' count: 3)
-		equals: #( '  Generators (requires it)' '  Generators-Examples → Generators' '  Generators-Tests → Generators' )
+		assert: self requirerLines
+		equals:
+			#( 'Generators (requires it)' 'Generators-Examples → Generators' 'Generators-Tests → Generators'
+			   'GraphGenerators → Generators' 'full → GraphGenerators → Generators' )
 ]
 
 { #category : 'tests' }
@@ -827,6 +798,16 @@ StBaselinerPresenterTest >> testSelectingAnElementShowsItsDeclaration [
 	self selectElement: 'UI'.
 	self assert: presenter sourceCode text asString equals: (document sourceOf: location selector) asString.
 	self assert: presenter sourceCode selectionInterval equals: location interval
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingAnIndirectRequirerShowsWhereItNamesTheNextElement [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	presenter requirerList selectIndex: 3.
+	self assert: (presenter sourceCode text asString includesSubstring: 'Generators-Tests').
+	self assert: presenter sourceCode selectedText equals: '''Generators'''
 ]
 
 { #category : 'tests - transformations' }
@@ -1113,6 +1094,20 @@ StBaselinerPresenterTest >> testTheMenuOfAProjectSetsTheGroupsToLoad [
 	self assert: (self menuItemNames includes: 'Groups to load...')
 ]
 
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheMenuOfARequirerIsTheMenuOfItsElement [
+
+	| names |
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	presenter requirerList selectIndex: 1.
+	names := presenter requirerMenu menuGroups flatCollect: [ :each | each menuItems collect: [ :item | item name ] ].
+	self selectElement: 'Generators'.
+	self
+		assert: names
+		equals: (presenter elementMenu menuGroups flatCollect: [ :each | each menuItems collect: [ :item | item name ] ])
+]
+
 { #category : 'tests - browsing' }
 StBaselinerPresenterTest >> testTheMenuOfAnElementBrowsesTheBaselineClass [
 
@@ -1186,7 +1181,6 @@ StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges
 { #category : 'tests - selection' }
 StBaselinerPresenterTest >> testTheSelectedElementIsShown [
 
-	self assert: (presenter detailsText text asString includesSubstring: 'Clap').
 	self assert: (presenter sourceCode text asString includesSubstring: 'spec baseline: ''Clap''')
 ]
 
@@ -1276,6 +1270,13 @@ StBaselinerPresenterTest >> testTheTitleOfTheOpenWindowMarksUnsavedChanges [
 	[
 		self changeClap.
 		self assert: window title equals: presenter windowTitle ] ensure: [ window close ]
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheTreeExplainsBoldAndItalic [
+
+	self assert: (presenter elementTree help includesSubstring: 'Bold').
+	self assert: (presenter elementTree help includesSubstring: 'Italic')
 ]
 
 { #category : 'tests - unsaved changes' }
