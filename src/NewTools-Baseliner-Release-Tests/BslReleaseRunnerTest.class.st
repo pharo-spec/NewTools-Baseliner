@@ -108,7 +108,7 @@ BslReleaseRunnerTest >> testRunTagsTheProjectsReleased [
 	self clapOnCommander.
 	self release: 'Clap'.
 	tree runner run.
-	self assert: (access latestVersionTagOf: (self urlOf: 'Clap')) name equals: 'v1.0.1'
+	self assert: (access currentVersionTagOf: (self urlOf: 'Clap')) name equals: 'v1.0.1'
 ]
 
 { #category : 'tests - printing' }

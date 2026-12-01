@@ -211,6 +211,36 @@ BslReleaseTreeTest >> testDependencyCycleIsReadOnce [
 	self assert: tree nodes size equals: 3
 ]
 
+{ #category : 'tests - detached head' }
+BslReleaseTreeTest >> testDependencyDetachedAtAnotherVersionIsNotReady [
+
+	| clap |
+	self
+		project: 'Clap'
+		commits: #( 'First' 'Fix the parser' 'Add an option' )
+		tags: {
+			('v1.0.0' -> 1).
+			('v1.1.0' -> 3) }
+		declaring: ''.
+	access repository: (self urlOf: 'Clap') detachedAt: 'v1.0.0'.
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.1.0')) nodeNamed: 'Clap'.
+	self assert: clap state equals: #notReady.
+	self
+		assert: clap reason
+		equals:
+		'its clone is at v1.0.0, not on a branch nor at v1.1.0, the version its parents pin: a release commits and creates versions on a branch. Check out a branch, or v1.1.0.'
+]
+
+{ #category : 'tests - detached head' }
+BslReleaseTreeTest >> testDependencyDetachedAtItsPinnedVersionIsUpToDate [
+
+	| clap |
+	self clapNeedingRelease.
+	access repository: (self urlOf: 'Clap') detachedAt: 'v1.0.0'.
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
+	self assert: clap state equals: #upToDate
+]
+
 { #category : 'tests' }
 BslReleaseTreeTest >> testDependencyIsFetched [
 
@@ -228,7 +258,7 @@ BslReleaseTreeTest >> testDependencyNeedsRelease [
 	self assert: clap state equals: #needsRelease.
 	self assert: clap isSelectable.
 	self assert: clap pinnedTagName equals: 'v1.0.0'.
-	self assert: clap latestTag name equals: 'v1.0.0'.
+	self assert: clap currentTag name equals: 'v1.0.0'.
 	self assert: clap commits asArray equals: #( 'Add an option' 'Fix the parser' ).
 	self assert: clap stateText equals: 'needs release: 2 commits after v1.0.0'
 ]
@@ -656,6 +686,23 @@ BslReleaseTreeTest >> testSharedDependencyIsOneNode [
 	self assert: commander state equals: #upToDate
 ]
 
+{ #category : 'tests - detached head' }
+BslReleaseTreeTest >> testTheCurrentVersionIsTheOneCheckedOutNotTheHighest [
+
+	| clap |
+	self
+		project: 'Clap'
+		commits: #( 'First' 'Fix the parser' 'Add an option' )
+		tags: {
+			('v1.0.0' -> 1).
+			('v1.1.0' -> 3) }
+		declaring: ''.
+	access repository: (self urlOf: 'Clap') detachedAt: 'v1.0.0'.
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
+	self assert: clap currentTag name equals: 'v1.0.0'.
+	self assert: clap commits isEmpty
+]
+
 { #category : 'tests - selection' }
 BslReleaseTreeTest >> testTheSelectionStaysWhenBuildingAgain [
 
@@ -679,7 +726,7 @@ BslReleaseTreeTest >> testVersionTagNotStrict [
 ]
 
 { #category : 'tests' }
-BslReleaseTreeTest >> testVersionTagsNotStrictBelowTheLatestAreIgnored [
+BslReleaseTreeTest >> testVersionTagsNotStrictBelowTheCurrentAreIgnored [
 
 	| clap |
 	self clapNeedingRelease.
@@ -688,5 +735,5 @@ BslReleaseTreeTest >> testVersionTagsNotStrictBelowTheLatestAreIgnored [
 	access repository: (self urlOf: 'Clap') tag: 'beta01' at: 1.
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #needsRelease.
-	self assert: clap latestTag name equals: 'v1.0.0'
+	self assert: clap currentTag name equals: 'v1.0.0'
 ]

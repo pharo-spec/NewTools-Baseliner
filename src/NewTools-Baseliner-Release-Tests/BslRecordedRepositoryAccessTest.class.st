@@ -142,6 +142,19 @@ BslRecordedRepositoryAccessTest >> testCommitsSinceUnknownTagRaisesNotFound [
 ]
 
 { #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testCurrentVersionTagOf [
+
+	self assert: (access currentVersionTagOf: self clap) name equals: 'v1.1.0'
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testCurrentVersionTagOfWithoutVersionTags [
+
+	access repository: 'github://pharo/Empty' commits: #( 'First' ).
+	self assert: (access currentVersionTagOf: 'github://pharo/Empty') isNil
+]
+
+{ #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testFetchIsRecorded [
 
 	self assert: access fetches isEmpty.
@@ -178,19 +191,6 @@ BslRecordedRepositoryAccessTest >> testIsBehind [
 	access beBehind: self clap.
 	self assert: (access isBehind: self clap).
 	self deny: (access hasUncommittedChanges: self clap)
-]
-
-{ #category : 'tests' }
-BslRecordedRepositoryAccessTest >> testLatestVersionTagOf [
-
-	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'
-]
-
-{ #category : 'tests' }
-BslRecordedRepositoryAccessTest >> testLatestVersionTagOfWithoutVersionTags [
-
-	access repository: 'github://pharo/Empty' commits: #( 'First' ).
-	self assert: (access latestVersionTagOf: 'github://pharo/Empty') isNil
 ]
 
 { #category : 'tests' }
@@ -291,7 +291,7 @@ BslRecordedRepositoryAccessTest >> testStatesByDefault [
 BslRecordedRepositoryAccessTest >> testTagTagsTheHead [
 
 	access tag: self clap as: 'v1.2.0'.
-	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.2.0'.
+	self assert: (access currentVersionTagOf: self clap) name equals: 'v1.2.0'.
 	self assert: (access commitsOf: self clap since: 'v1.2.0') isEmpty.
 	self assert: access actions asArray equals: #( 'tag Clap v1.2.0' )
 ]

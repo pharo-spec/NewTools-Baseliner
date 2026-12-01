@@ -12,7 +12,7 @@ BslRepositoryAccess exampleRecordedFacts
 ## Design Rationale
 
 - I am abstract so that the release tree, plan and runner never depend on Iceberg: `BslIcebergRepositoryAccess` answers from the clones of the image, `BslRecordedRepositoryAccess` from facts given up front, the way MVS has `MetacelloMVSRepositorySource` and `MetacelloMVSRecordedSource`.
-- I answer facts (Iceberg tags, subject lines, booleans). Interpreting them (the state of a project in a release) belongs to my clients; only `latestVersionTagOf:` is defined here, once for all: the tag whose name is the highest strict version (`IceTag>>semanticVersion`).
+- I answer facts (Iceberg tags, subject lines, booleans). Interpreting them (the state of a project in a release) belongs to my clients; only `currentVersionTagOf:` is defined here, once for all: among the tags on the checked-out head or behind it (`isTag:checkedOutIn:`), the one whose name is the highest strict version (`IceTag>>semanticVersion`).
 - Push rights are one of three symbols, `#granted`, `#denied` and `#unknown`, because a host other than GitHub cannot tell, and a release treats an unknown right differently from a denied one.
 
 ## Usage
@@ -28,7 +28,7 @@ Class {
 
 { #category : 'examples' }
 BslRepositoryAccess class >> exampleRecordedFacts [
-	"What a release asks about the repository of Clap, answered by a recorded access: two commits after its latest version tag, and behind its remote"
+	"What a release asks about the repository of Clap, answered by a recorded access: two commits after its current version, and behind its remote"
 
 	<example>
 	| access url |
@@ -36,8 +36,8 @@ BslRepositoryAccess class >> exampleRecordedFacts [
 	url := 'github://pharo-contributions/Clap'.
 	^ {
 		  (#branch -> (access branchOf: url)).
-		  (#latestVersionTag -> (access latestVersionTagOf: url)).
-		  (#commitsSinceLatestVersionTag -> (access commitsOf: url since: (access latestVersionTagOf: url) name)).
+		  (#currentVersionTag -> (access currentVersionTagOf: url)).
+		  (#commitsSinceCurrentVersionTag -> (access commitsOf: url since: (access currentVersionTagOf: url) name)).
 		  (#hasUncommittedChanges -> (access hasUncommittedChanges: url)).
 		  (#hasUnpushedCommits -> (access hasUnpushedCommits: url)).
 		  (#isBehind -> (access isBehind: url)).
@@ -79,6 +79,16 @@ BslRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'accessing' }
+BslRepositoryAccess >> currentVersionTagOf: aProjectUrl [
+	"The version of what the clone of aProjectUrl has checked out: its tag with the highest version (an IceTag named vX.Y.Z) on its head or behind it, not one of another branch; nil when it has none"
+
+	| versionTags |
+	versionTags := (self tagsOf: aProjectUrl) select: [ :each |
+		               each isVersionTag and: [ self isTag: each checkedOutIn: aProjectUrl ] ].
+	^ versionTags ifEmpty: [ nil ] ifNotEmpty: [ versionTags detectMax: [ :each | each semanticVersion ] ]
+]
+
 { #category : 'operations' }
 BslRepositoryAccess >> fetch: aProjectUrl [
 	"Bring the remote branches and tags of the clone of aProjectUrl up to date"
@@ -114,6 +124,13 @@ BslRepositoryAccess >> isCloned: aProjectUrl [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'accessing' }
+BslRepositoryAccess >> isTag: aTag checkedOutIn: aProjectUrl [
+	"Whether the commit of aTag is the head of the clone of aProjectUrl or one of its ancestors"
+
+	^ self subclassResponsibility
+]
+
 { #category : 'private' }
 BslRepositoryAccess >> isTag: aTag moreRecentThan: anotherTag in: aProjectUrl [
 	"Whether aTag comes before anotherTag among the recent tags of aProjectUrl"
@@ -125,15 +142,6 @@ BslRepositoryAccess >> isTag: aTag moreRecentThan: anotherTag in: aProjectUrl [
 	aTag isVersionTag = anotherTag isVersionTag ifFalse: [ ^ aTag isVersionTag ].
 	aTag isVersionTag ifTrue: [ ^ aTag semanticVersion >= anotherTag semanticVersion ].
 	^ aTag name >= anotherTag name
-]
-
-{ #category : 'accessing' }
-BslRepositoryAccess >> latestVersionTagOf: aProjectUrl [
-	"The tag of the clone of aProjectUrl with the highest version (an IceTag named vX.Y.Z), nil when it has none"
-
-	| versionTags |
-	versionTags := (self tagsOf: aProjectUrl) select: [ :each | each isVersionTag ].
-	^ versionTags ifEmpty: [ nil ] ifNotEmpty: [ versionTags detectMax: [ :each | each semanticVersion ] ]
 ]
 
 { #category : 'accessing' }

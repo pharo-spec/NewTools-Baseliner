@@ -220,6 +220,22 @@ BslIcebergRepositoryAccessTest >> testCommitsSinceUnknownTagRaisesNotFound [
 ]
 
 { #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testCurrentVersionTagKnowsItsCommit [
+
+	| tagged |
+	tagged := repository headCommit.
+	tagged createTag: 'v1.1.0'.
+	self assert: (access currentVersionTagOf: self clap) commit equals: tagged
+]
+
+{ #category : 'tests' }
+BslIcebergRepositoryAccessTest >> testCurrentVersionTagOf [
+
+	repository headCommit createTag: 'v1.1.0'.
+	self assert: (access currentVersionTagOf: self clap) name equals: 'v1.1.0'
+]
+
+{ #category : 'tests' }
 BslIcebergRepositoryAccessTest >> testHasNoUnpushedCommitsOncePushed [
 
 	self addRemote.
@@ -263,22 +279,6 @@ BslIcebergRepositoryAccessTest >> testIsCloned [
 
 	self assert: (access isCloned: self clap).
 	self deny: (access isCloned: 'github://pharo-contributions/Unknown')
-]
-
-{ #category : 'tests' }
-BslIcebergRepositoryAccessTest >> testLatestVersionTagKnowsItsCommit [
-
-	| tagged |
-	tagged := repository headCommit.
-	tagged createTag: 'v1.1.0'.
-	self assert: (access latestVersionTagOf: self clap) commit equals: tagged
-]
-
-{ #category : 'tests' }
-BslIcebergRepositoryAccessTest >> testLatestVersionTagOf [
-
-	repository headCommit createTag: 'v1.1.0'.
-	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'
 ]
 
 { #category : 'tests' }
@@ -358,7 +358,7 @@ BslIcebergRepositoryAccessTest >> testRecentTagNamesOfACommitPutItsVersionTagsFi
 BslIcebergRepositoryAccessTest >> testTagTagsTheHead [
 
 	access tag: self clap as: 'v1.1.0'.
-	self assert: (access latestVersionTagOf: self clap) name equals: 'v1.1.0'.
+	self assert: (access currentVersionTagOf: self clap) name equals: 'v1.1.0'.
 	self assert: (access commitsOf: self clap since: 'v1.1.0') isEmpty
 ]
 

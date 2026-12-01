@@ -1,7 +1,7 @@
 "
 I am the release window of a project: for its baseline and every project it depends on, transitively, I show whether it needs a release and, when it cannot be released, why. The user chooses the projects to release (the check box of a row needing a release) and their tags. Nothing is changed until the user releases: ""Plan..."" shows the plan of the release of the projects selected (`StBaselinerReleasePlanPresenter`); ""Release..."" shows it again to be accepted, runs it (`BslReleaseRunner`), shows what was done, and reads the repositories again.
 
-My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, latest `vX.Y.Z` tag, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its latest tag (to choose its tag: is it a major?). When it is selected to be released, its tag can be typed, or chosen among three proposals (patch, minor, major); a refused tag is not taken, and the reason is shown under it.
+My model is a built `BslReleaseTree`. Its projects are rows of a tree table, each under the projects depending on it: icon and name, state, current `vX.Y.Z` version, number of commits after it, and details (the reason of the state, or what changed since the tag). Below, the selected project: its state, its repository as its parents pin it, who depends on it, and the subject lines of its commits after its current version (to choose its new version: is it a major?). When it is selected to be released, its new version can be typed, or chosen among three proposals (patch, minor, major); a refused version is not taken, and the reason is shown under it.
 
 ## Examples
 
@@ -139,9 +139,9 @@ StBaselinerReleasePresenter >> browseBaselineOf: aNode [
 
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> commitCountOf: aNode [
-	"Counted from the latest version tag only: without one, the commits are not counted"
+	"Counted from the current version only: without one, the commits are not counted"
 
-	^ aNode latestTag ifNil: [ '' ] ifNotNil: [ aNode commits size printString ]
+	^ aNode currentTag ifNil: [ '' ] ifNotNil: [ aNode commits size printString ]
 ]
 
 { #category : 'accessing' }
@@ -158,6 +158,12 @@ StBaselinerReleasePresenter >> connectPresenters [
 		contextMenu: [ self projectMenu ].
 	tagInput whenTextChangedDo: [ :text | self tagTyped: text ].
 	proposalButtons do: [ :each | each action: [ tagInput text: (each propertyAt: #tag) ] ]
+]
+
+{ #category : 'private - columns' }
+StBaselinerReleasePresenter >> currentTagOf: aNode [
+
+	^ aNode currentTag ifNil: [ '' ] ifNotNil: [ :tag | tag name ]
 ]
 
 { #category : 'layout' }
@@ -331,12 +337,6 @@ StBaselinerReleasePresenter >> isFlagged: aNode [
 	"Whether aNode is a dependency that cannot be released as it is: not supported, not ready, behind, with errors or read only"
 
 	^ aNode isRoot not and: [ (#( #upToDate #needsRelease ) includes: aNode state) not ]
-]
-
-{ #category : 'private - columns' }
-StBaselinerReleasePresenter >> latestTagOf: aNode [
-
-	^ aNode latestTag ifNil: [ '' ] ifNotNil: [ :tag | tag name ]
 ]
 
 { #category : 'initialization' }
@@ -539,7 +539,7 @@ StBaselinerReleasePresenter >> selectForRelease: aNode [
 
 { #category : 'private - showing' }
 StBaselinerReleasePresenter >> showNode: aNode [
-	"Show the state of aNode, where it comes from, its tag when it is selected, and the commits after its latest version tag; nothing when no project is selected"
+	"Show the state of aNode, where it comes from, its tag when it is selected, and the commits after its current version; nothing when no project is selected"
 
 	self showTagOf: aNode.
 	aNode ifNil: [
@@ -548,7 +548,7 @@ StBaselinerReleasePresenter >> showNode: aNode [
 		commitList items: #(  ).
 		^ self ].
 	detailsText text: (self descriptionOf: aNode).
-	commitsLabel label: (aNode latestTag ifNil: [ '' ] ifNotNil: [ :tag | 'Commits after ' , tag name ]).
+	commitsLabel label: (aNode currentTag ifNil: [ '' ] ifNotNil: [ :tag | 'Commits after ' , tag name ]).
 	commitList items: (aNode commits ifNil: [ #(  ) ])
 ]
 
@@ -644,11 +644,11 @@ StBaselinerReleasePresenter >> tagTyped: aString [
 
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> textColumns [
-	"The columns after the project, as title -> width -> the text of a node: its state, its latest version tag, the tag chosen to release it, the number of commits after its latest tag, and why it has this state. A nil width takes the rest of the row"
+	"The columns after the project, as title -> width -> the text of a node: its state, its current version, the version chosen to release it, the number of commits after its current version, and why it has this state. A nil width takes the rest of the row"
 
 	^ {
 		  ('State' -> 110 -> [ :node | node stateName ]).
-		  ('Current version' -> 80 -> [ :node | self latestTagOf: node ]).
+		  ('Current version' -> 80 -> [ :node | self currentTagOf: node ]).
 		  ('New version' -> 80 -> [ :node | (self model tagOf: node) ifNil: [ '' ] ]).
 		  ('Commits' -> 70 -> [ :node | self commitCountOf: node ]).
 		  ('Details' -> nil -> [ :node | node detailText ]) }

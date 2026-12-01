@@ -1,5 +1,5 @@
 "
-I am a repository access that answers from facts given up front: for each project URL a linear history of commit subject lines, tags on its commits, the branch checked out, baselines (Tonel files) at its head and at its tags, push rights and the states not committed, not pushed, behind and not cloned. I record the fetches and the clones I am asked for, and what a release writes (`actions`, in the words of the plan): a saved baseline is recorded at the head, a commit adds a subject line not pushed, a tag tags the head. `repository:failOn:` makes one of these writes fail, as a refused push would. See `BslRepositoryAccess`.
+I am a repository access that answers from facts given up front: for each project URL a linear history of commit subject lines, tags on its commits, the branch checked out (or a tag, for a detached head: `repository:detachedAt:`), baselines (Tonel files) at its head and at its tags, push rights and the states not committed, not pushed, behind and not cloned. I record the fetches and the clones I am asked for, and what a release writes (`actions`, in the words of the plan): a saved baseline is recorded at the head, a commit adds a subject line not pushed, a tag tags the head. `repository:failOn:` makes one of these writes fail, as a refused push would. See `BslRepositoryAccess`.
 
 ## Examples
 
@@ -29,7 +29,8 @@ Class {
 		'clones',
 		'baselines',
 		'actions',
-		'failures'
+		'failures',
+		'detachedHeads'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -148,11 +149,12 @@ BslRecordedRepositoryAccess >> commit: aProjectUrl baselineNamed: aProjectName m
 
 { #category : 'accessing' }
 BslRecordedRepositoryAccess >> commitsOf: aProjectUrl since: aTagName [
+	"The subject lines of the commits after aTagName up to the head, newest first"
 
 	| tagged |
 	self clonedStatesAt: aProjectUrl.
 	tagged := (self tagsAt: aProjectUrl) at: aTagName ifAbsent: [ NotFound signalFor: aTagName in: aProjectUrl ].
-	^ ((histories at: aProjectUrl) allButFirst: tagged) reversed
+	^ ((histories at: aProjectUrl) copyFrom: tagged + 1 to: (self headIndexOf: aProjectUrl)) reversed
 ]
 
 { #category : 'private - writing' }
@@ -190,6 +192,13 @@ BslRecordedRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
 	^ (self clonedStatesAt: aProjectUrl) includes: #unpushed
 ]
 
+{ #category : 'private' }
+BslRecordedRepositoryAccess >> headIndexOf: aProjectUrl [
+	"The index of the commit checked out in the history of aProjectUrl, 1 being the oldest: its last commit, unless the head is detached"
+
+	^ detachedHeads at: aProjectUrl ifAbsent: [ (histories at: aProjectUrl) size ]
+]
+
 { #category : 'initialization' }
 BslRecordedRepositoryAccess >> initialize [
 
@@ -197,6 +206,7 @@ BslRecordedRepositoryAccess >> initialize [
 	histories := Dictionary new.
 	tags := Dictionary new.
 	branches := Dictionary new.
+	detachedHeads := Dictionary new.
 	states := Dictionary new.
 	pushRights := Dictionary new.
 	baselines := Dictionary new.
@@ -216,6 +226,12 @@ BslRecordedRepositoryAccess >> isBehind: aProjectUrl [
 BslRecordedRepositoryAccess >> isCloned: aProjectUrl [
 
 	^ ((self statesAt: aProjectUrl) includes: #notCloned) not
+]
+
+{ #category : 'accessing' }
+BslRecordedRepositoryAccess >> isTag: aTag checkedOutIn: aProjectUrl [
+
+	^ ((self tagsAt: aProjectUrl) at: aTag name) <= (self headIndexOf: aProjectUrl)
 ]
 
 { #category : 'accessing' }
@@ -299,6 +315,14 @@ BslRecordedRepositoryAccess >> repository: aProjectUrl commits: subjectLines [
 	histories at: aProjectUrl put: subjectLines asArray.
 	tags at: aProjectUrl put: Dictionary new.
 	states at: aProjectUrl put: Set new
+]
+
+{ #category : 'recording' }
+BslRecordedRepositoryAccess >> repository: aProjectUrl detachedAt: aTagName [
+	"Check out the commit of the tag aTagName of aProjectUrl, without a branch: a detached head"
+
+	branches at: aProjectUrl put: nil.
+	detachedHeads at: aProjectUrl put: ((self tagsAt: aProjectUrl) at: aTagName)
 ]
 
 { #category : 'recording' }

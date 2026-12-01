@@ -225,7 +225,7 @@ StBaselinerReleasePresenterTest >> testRunReleaseReadsTheTreeAgain [
 
 	presenter selectForRelease: self clap.
 	presenter runRelease.
-	self assert: self clap latestTag name equals: 'v1.0.1'.
+	self assert: self clap currentTag name equals: 'v1.0.1'.
 	self deny: presenter releaseButton isEnabled
 ]
 

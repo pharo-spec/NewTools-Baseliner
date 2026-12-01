@@ -54,18 +54,18 @@ Repository, by `cloneAndFetch:` and `fetch:`; each fails as ""not ready"" (stop)
 Tags, by `checkTagsOf:`; each fails as ""not supported yet"" (stop):
 11. the pinned version is a tag, not a branch;
 12. that tag is a strict `vX.Y.Z`;
-13. no tag that looks like a version without being a strict `vX.Y.Z` (`1.1`, `v2`, `V1.0-rc1`) reads above the latest `vX.Y.Z` tag, nor exists without one, since releases are numbered from the latest: `versionReadIn:` reads such a tag leniently (`v0.10` as 0.10.0). Old tags below the latest, such as `v0.10` next to `v3.1.0`, are ignored.
+13. no tag that looks like a version without being a strict `vX.Y.Z` (`1.1`, `v2`, `V1.0-rc1`) reads above the current `vX.Y.Z` version, nor exists without one, since releases are numbered from the current one: `versionReadIn:` reads such a tag leniently (`v0.10` as 0.10.0). Old tags below the current version, such as `v0.10` next to `v3.1.0`, are ignored.
 
 Baseline, by `evaluate:`:
 14. the image has `BaselineOf<Name>` loaded: otherwise ""not supported yet"" (stop).
 
 Release state, by `evaluate:releasing:` and `isReady:`, on the baseline that would be released:
 15. no error at level 1: otherwise ""has errors"", with the first error;
-16. a branch is checked out: otherwise ""not ready"";
+16. a branch is checked out, or the clone is detached exactly at the version its parents pin (then it is ""up to date""): otherwise ""not ready"";
 17. the image has no uncommitted change for it: otherwise ""not ready"";
 18. it has no unpushed commit: otherwise ""not ready"";
 19. it is not behind its remote: otherwise ""behind"";
-20. it has commits after its latest `vX.Y.Z` tag, or no such tag: otherwise ""up to date"";
+20. it has commits after its current `vX.Y.Z` version, or no such version: otherwise ""up to date"";
 21. the user may push to it: denied gives ""read only""; unknown gives ""needs release"" with the warning ""(push rights unknown)""; granted gives ""needs release"".
 
 The root goes through checks 6, 9 (it must already be cloned: ""not ready"" when no Iceberg repository holds its baseline, or when the URL given has no clone), 10, 13 and 15 to 21: it has no parent to declare or pin it.
@@ -79,7 +79,7 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready"" when
 - Unknown push rights do not prevent a release: outside GitHub, or without credentials, the push itself will tell.
 - A failure to clone or fetch is a state, not an error: the repositories are not ours.
 - Selecting a project changes its children (item 11 of the release plan), so the tree is read again, from the repositories as last fetched: selecting does not go to the network, except for push rights. The choices are kept by project name across readings; a project no longer needing a release loses its choice, and the tree is read again until the choices are stable.
-- A tag is refused when it is not a strict `vX.Y.Z` (the only tags a release reads), already exists, or is not after the latest version tag, since Metacello takes the highest (`refusalOf:for:`). The proposals are the next patch (the default), minor and major versions; `v1.0.0`, `v0.1.0` and `v0.0.1` for a first release.
+- A tag is refused when it is not a strict `vX.Y.Z` (the only tags a release reads), already exists, or is not after the current version, since Metacello takes the highest (`refusalOf:for:`). The proposals are the next patch (the default), minor and major versions; `v1.0.0`, `v0.1.0` and `v0.0.1` for a first release.
 
 ## Usage
 
@@ -308,16 +308,16 @@ BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> checkLooseTagsOf: aNode in: someTags [
-	"Tag check 13 of the class comment: none of someTags, the tags of the repository of aNode, looks like a version without being a strict vX.Y.Z and reads above the latest vX.Y.Z tag, or exists without one, since the next release is numbered from the latest. Older loose tags (v0.10 next to v3.1.0) are ignored. Answer whether it passes; otherwise aNode is not supported"
+	"Tag check 13 of the class comment: none of someTags, the tags of the repository of aNode, looks like a version without being a strict vX.Y.Z and reads above the current vX.Y.Z version, or exists without one, since the next release is numbered from the current one. Older loose tags (v0.10 next to v3.1.0) are ignored. Answer whether it passes; otherwise aNode is not supported"
 
-	| latest loose |
-	latest := access latestVersionTagOf: aNode projectUrl.
+	| current loose |
+	current := access currentVersionTagOf: aNode projectUrl.
 	loose := someTags
 		         detect: [ :each |
 			         (self looksLikeVersion: each name) and: [
-				         each isVersionTag not and: [ latest isNil or: [ latest semanticVersion < (self versionReadIn: each name) ] ] ] ]
+				         each isVersionTag not and: [ current isNil or: [ current semanticVersion < (self versionReadIn: each name) ] ] ] ]
 		         ifNone: [ ^ true ].
-	aNode beNotSupported: (latest
+	aNode beNotSupported: (current
 		 ifNil: [
 			 'its repository has the tag {1}, which looks like a version, but no vX.Y.Z version: a release numbers the new version from the current vX.Y.Z version, and would ignore {1}. Rename its versions as vX.Y.Z.'
 				 format: { loose name } ]
@@ -325,7 +325,7 @@ BslReleaseTree >> checkLooseTagsOf: aNode in: someTags [
 			 'its repository has the tag {1}, which reads as a version above its current vX.Y.Z version, {2}, but is not of the form vX.Y.Z: a release numbers the new version from {2}, and would ignore {1}. Rename {1} as vX.Y.Z, or delete it.'
 				 format: {
 					 loose name.
-					 latest name } ]).
+					 current name } ]).
 	^ false
 ]
 
@@ -461,14 +461,14 @@ BslReleaseTree >> evaluate: aNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluate: aNode releasing: aDocument [
-	"Release-state checks 15 to 21 of the class comment, in this order: aDocument, the baseline that would be released, has no error at level 1 (15); the repository can be tagged now (16-19, isReady:); there are commits to release (20); the user may push them (21). Sets the state of aNode; its latest tag and commits are read first, so that every state can show them"
+	"Release-state checks 15 to 21 of the class comment, in this order: aDocument, the baseline that would be released, has no error at level 1 (15); the repository can be tagged now (16-19, isReady:); there are commits to release (20); the user may push them (21). Sets the state of aNode; its current version and commits are read first, so that every state can show them"
 
 	| errors rights |
 	self readCommitsOf: aNode.
 	errors := self errorTextsOf: aDocument.
 	errors ifNotEmpty: [ ^ aNode beWithErrors: errors first ].
 	(self isReady: aNode) ifFalse: [ ^ self ].
-	(aNode latestTag isNotNil and: [ aNode commits isEmpty ]) ifTrue: [ ^ aNode beUpToDate ].
+	(aNode currentTag isNotNil and: [ aNode commits isEmpty ]) ifTrue: [ ^ aNode beUpToDate ].
 	rights := access pushRightsOf: aNode projectUrl.
 	rights = #denied ifTrue: [ ^ aNode beReadOnly ].
 	rights = #unknown ifTrue: [ aNode beRightsUnknown ].
@@ -511,18 +511,41 @@ BslReleaseTree >> fetch: aNode [
 ]
 
 { #category : 'private - evaluating' }
+BslReleaseTree >> hasUncommittedChanges: aNode [
+	"Check 17 of the class comment; when it fails, aNode is not ready"
+
+	(access hasUncommittedChanges: aNode projectUrl) ifFalse: [ ^ false ].
+	aNode beNotReady:
+		'the image has changes of its packages that are not committed: a version must hold everything that is released. Commit them, then push.'.
+	^ true
+]
+
+{ #category : 'private - evaluating' }
+BslReleaseTree >> isDetachedAtItsPin: aNode [
+	"Check 16 of the class comment for a clone without branch: whether its head is exactly the version its parents pin (and the image changed nothing of it). Otherwise aNode is not ready"
+
+	| current pinned |
+	current := aNode currentTag ifNotNil: [ :tag | tag name ].
+	pinned := aNode pinnedTagName.
+	(current isNotNil and: [ current = pinned and: [ aNode commits isEmpty ] ]) ifTrue: [ ^ (self hasUncommittedChanges: aNode) not ].
+	aNode beNotReady: ((current isNil or: [ pinned isNil or: [ current = pinned ] ])
+		 ifTrue: [ 'no branch is checked out in its clone: a release commits and creates versions on a branch. Check out a branch.' ]
+		 ifFalse: [
+			 'its clone is at {1}, not on a branch nor at {2}, the version its parents pin: a release commits and creates versions on a branch. Check out a branch, or {2}.'
+				 format: {
+					 current.
+					 pinned } ]).
+	^ false
+]
+
+{ #category : 'private - evaluating' }
 BslReleaseTree >> isReady: aNode [
-	"Checks 16 to 19 of the class comment: a tag would be put on the checked-out branch, so it must exist (16), hold everything of the image (17), be on the remote (18), and have all of the remote (19). Otherwise aNode is not ready, or behind"
+	"Checks 16 to 19 of the class comment: a version would be put on the checked-out branch, so it must exist (16), hold everything of the image (17), be on the remote (18), and have all of the remote (19). Otherwise aNode is not ready, or behind. A clone without branch, detached exactly at the version its parents pin, is ready too: it has nothing to release"
 
 	| url |
 	url := aNode projectUrl.
-	(access branchOf: url) ifNil: [
-		aNode beNotReady: 'no branch is checked out in its clone: a release commits and creates versions on a branch. Check out a branch.'.
-		^ false ].
-	(access hasUncommittedChanges: url) ifTrue: [
-		aNode beNotReady:
-			'the image has changes of its packages that are not committed: a version must hold everything that is released. Commit them, then push.'.
-		^ false ].
+	(access branchOf: url) ifNil: [ ^ self isDetachedAtItsPin: aNode ].
+	(self hasUncommittedChanges: aNode) ifTrue: [ ^ false ].
 	(access hasUnpushedCommits: url) ifTrue: [
 		aNode beNotReady: 'its branch has commits that are not pushed: a version must point at a commit everyone can load. Push them.'.
 		^ false ].
@@ -617,14 +640,14 @@ BslReleaseTree >> plan [
 
 { #category : 'tags' }
 BslReleaseTree >> proposedTagsOf: aNode [
-	"The tags proposed to release aNode with, the default first: the next patch, minor and major versions after its latest version tag; v1.0.0, v0.1.0 and v0.0.1 for a first release"
+	"The tags proposed to release aNode with, the default first: the next patch, minor and major versions after its current version; v1.0.0, v0.1.0 and v0.0.1 for a first release"
 
-	| latest |
-	latest := aNode latestTag ifNil: [ ^ #( 'v1.0.0' 'v0.1.0' 'v0.0.1' ) ] ifNotNil: [ :tag | tag semanticVersion ].
+	| current |
+	current := aNode currentTag ifNil: [ ^ #( 'v1.0.0' 'v0.1.0' 'v0.0.1' ) ] ifNotNil: [ :tag | tag semanticVersion ].
 	^ {
-		  (latest major -> latest minor -> (latest patch + 1)).
-		  (latest major -> (latest minor + 1) -> 0).
-		  (latest major + 1 -> 0 -> 0) } collect: [ :each |
+		  (current major -> current minor -> (current patch + 1)).
+		  (current major -> (current minor + 1) -> 0).
+		  (current major + 1 -> 0 -> 0) } collect: [ :each |
 			  'v{1}.{2}.{3}' format: {
 				  each key key.
 				  each key value.
@@ -643,25 +666,25 @@ BslReleaseTree >> readAgain [
 BslReleaseTree >> readCommitsOf: aNode [
 	"For check 20 of the class comment: give aNode its highest vX.Y.Z tag and the commits after it. Without such a tag, it has no commits listed and needs a first release"
 
-	| latest |
-	latest := access latestVersionTagOf: aNode projectUrl.
-	aNode latestTag: latest.
-	aNode commits: (latest ifNil: [ #(  ) ] ifNotNil: [ access commitsOf: aNode projectUrl since: latest name ])
+	| current |
+	current := access currentVersionTagOf: aNode projectUrl.
+	aNode currentTag: current.
+	aNode commits: (current ifNil: [ #(  ) ] ifNotNil: [ access commitsOf: aNode projectUrl since: current name ])
 ]
 
 { #category : 'tags' }
 BslReleaseTree >> refusalOf: aTagName for: aNode [
-	"Why aNode cannot be released as aTagName, nil when it can: the tag must be a strict vX.Y.Z (the only tags a release reads), new in its repository, and after its latest version tag (Metacello takes the highest)"
+	"Why aNode cannot be released as aTagName, nil when it can: the tag must be a strict vX.Y.Z (the only tags a release reads), new in its repository, and after its current version (Metacello takes the highest)"
 
-	| version latest |
+	| version current |
 	version := (IceTag named: aTagName inRepository: nil) semanticVersion.
 	version ifNil: [ ^ aTagName , ' is not vX.Y.Z' ].
 	((access tagsOf: aNode projectUrl) anySatisfy: [ :each | each name = aTagName ]) ifTrue: [ ^ aTagName , ' already exists' ].
-	latest := aNode latestTag ifNil: [ ^ nil ].
-	latest semanticVersion < version ifFalse: [
+	current := aNode currentTag ifNil: [ ^ nil ].
+	current semanticVersion < version ifFalse: [
 		^ '{1} is not after {2}' format: {
 			  aTagName.
-			  latest name } ].
+			  current name } ].
 	^ nil
 ]
 

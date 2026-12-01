@@ -1,10 +1,10 @@
 "
-I am one project in a `BslReleaseTree`: its name, its repository as its parents declare it (with the tag they pin), its latest `vX.Y.Z` tag and the commits after it, its state in a release with the reason, the projects I depend on (`children`) and those that depend on me (`parents`).
+I am one project in a `BslReleaseTree`: its name, its repository as its parents declare it (with the tag they pin), its current version (the highest `vX.Y.Z` tag on the head of its clone or behind it) and the commits after it, its state in a release with the reason, the projects I depend on (`children`) and those that depend on me (`parents`).
 
 My state is one of the following; the class comment of `BslReleaseTree` lists the checks giving each one, and the reasons.
 
-- `#upToDate`: no commit after my latest version tag; nothing to release.
-- `#needsRelease`: commits after my latest version tag (or no version tag yet), and everything is ready to tag. The only state the user may select (`isSelectable`). With `isRightsUnknown`, it is not known whether the user may push.
+- `#upToDate`: no commit after my current version; nothing to release.
+- `#needsRelease`: commits after my current version (or no version yet), and everything is ready for a new version. The only state the user may select (`isSelectable`). With `isRightsUnknown`, it is not known whether the user may push.
 - `#notReady`: my repository cannot be tagged now (no branch, changes not committed, commits not pushed, no clone, clone or fetch failed); the reason says what to do.
 - `#behind`: my remote has commits my clone has not: pull first.
 - `#readOnly`: I need a release but the user may not push to my repository.
@@ -29,11 +29,11 @@ Class {
 		'repository',
 		'state',
 		'reason',
-		'latestTag',
 		'commits',
 		'rightsUnknown',
 		'children',
-		'parents'
+		'parents',
+		'currentTag'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -46,7 +46,7 @@ BslReleaseNode class >> instanceNeedingRelease [
 	<sampleInstance>
 	^ (self named: 'Clap')
 		  repository: (BslRepositoryDescription fromString: 'github://pharo-contributions/Clap:v1.0.0/src');
-		  latestTag: (IceTag named: 'v1.0.0' inRepository: nil);
+		  currentTag: (IceTag named: 'v1.0.0' inRepository: nil);
 		  commits: #( 'Add an option' 'Fix the parser' );
 		  beNeedingRelease;
 		  yourself
@@ -128,7 +128,7 @@ BslReleaseNode >> children [
 
 { #category : 'accessing' }
 BslReleaseNode >> commits [
-	"The subject lines of my commits after my latest tag, newest first; nil when unknown"
+	"The subject lines of my commits after my current version, newest first; nil when unknown"
 
 	^ commits
 ]
@@ -141,22 +141,35 @@ BslReleaseNode >> commits: subjectLines [
 
 { #category : 'printing' }
 BslReleaseNode >> commitsText [
-	"What changed since my latest tag, nil when it is unknown"
+	"What changed since my current version, nil when it is unknown"
 
-	latestTag ifNil: [ ^ commits ifNotNil: [ 'no version yet' ] ].
+	currentTag ifNil: [ ^ commits ifNotNil: [ 'no version yet' ] ].
 	commits ifNil: [ ^ nil ].
-	commits ifEmpty: [ ^ latestTag name ].
+	commits ifEmpty: [ ^ currentTag name ].
 	^ '{1} {2} after {3}' format: {
 		  commits size.
 		  (commits size = 1
 			   ifTrue: [ 'commit' ]
 			   ifFalse: [ 'commits' ]).
-		  latestTag name }
+		  currentTag name }
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> currentTag [
+	"My tag with the highest version (an IceTag), nil when I have none or it is unknown"
+
+	^ currentTag
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> currentTag: anIceTag [
+
+	currentTag := anIceTag
 ]
 
 { #category : 'printing' }
 BslReleaseNode >> detailText [
-	"What my state name does not say: why I am in this state, or what changed since my latest tag, and whether push rights are unknown. E.g. '3 commits after v1.0.0 (push rights unknown)'; empty when there is nothing to add"
+	"What my state name does not say: why I am in this state, or what changed since my current version, and whether push rights are unknown. E.g. '3 commits after v1.0.0 (push rights unknown)'; empty when there is nothing to add"
 
 	^ String streamContents: [ :stream |
 		  (reason ifNil: [ self commitsText ]) ifNotNil: [ :text | stream nextPutAll: text ].
@@ -188,19 +201,6 @@ BslReleaseNode >> isSelectable [
 	"Whether the user may choose to release me"
 
 	^ state = #needsRelease
-]
-
-{ #category : 'accessing' }
-BslReleaseNode >> latestTag [
-	"My tag with the highest version (an IceTag), nil when I have none or it is unknown"
-
-	^ latestTag
-]
-
-{ #category : 'accessing' }
-BslReleaseNode >> latestTag: anIceTag [
-
-	latestTag := anIceTag
 ]
 
 { #category : 'accessing' }
