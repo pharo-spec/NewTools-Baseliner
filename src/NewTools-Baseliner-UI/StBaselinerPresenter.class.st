@@ -21,7 +21,7 @@ StBaselinerPresenter exampleBaseliner
 
 ## Usage
 
-1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application; the ""Baseline Editor"" item of the Sources menu of the world (`menuCommandOn:`, just after the Git Repositories Browser) asks for a `BaselineOf` class first (`openChoosingBaseline`). The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`; ""From file..."" by one read from a Tonel file, for the rare baseline that is not in the image.
+1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application; the ""Baseline Editor"" item of the Sources menu of the world (`menuCommandOn:`, just after the Git Repositories Browser) asks for a `BaselineOf` class first (`openChoosingBaseline`). The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`.
 2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Vs Image"" validate again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `saveDocument` shows the unsaved changes and saves them when accepted; the Save button is enabled when there are some and the document has an origin to save to.

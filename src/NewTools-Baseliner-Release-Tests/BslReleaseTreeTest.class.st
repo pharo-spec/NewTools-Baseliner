@@ -94,7 +94,7 @@ BslReleaseTreeTest >> testBuildAgainReadsTheRepositoriesAgain [
 ]
 
 { #category : 'tests' }
-BslReleaseTreeTest >> testChildrenOfAProjectNotReleasedAtItsPinnedTag [
+BslReleaseTreeTest >> testChildrenOfAProjectAreTheProjectsOfItsBaselineInTheImage [
 
 	self
 		project: 'Commander'
@@ -108,27 +108,6 @@ BslReleaseTreeTest >> testChildrenOfAProjectNotReleasedAtItsPinnedTag [
 		declaring: ''.
 	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Clap' declaring: (self pin: 'Commander' at: 'v2.0.0')).
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
-	self assert: (tree nodeNamed: 'Clap') children isEmpty.
-	self assert: (tree nodeNamed: 'Commander') isNil
-]
-
-{ #category : 'tests - selection' }
-BslReleaseTreeTest >> testChildrenOfAProjectReleasedAtItsCheckedOutCommit [
-
-	self
-		project: 'Commander'
-		commits: #( 'First' )
-		tags: { ('v2.0.0' -> 1) }
-		declaring: ''.
-	self
-		project: 'Clap'
-		commits: #( 'First' 'Use Commander' )
-		tags: { ('v1.0.0' -> 1) }
-		declaring: ''.
-	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Clap' declaring: (self pin: 'Commander' at: 'v2.0.0')).
-	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
-	self assert: (tree nodeNamed: 'Clap') children isEmpty.
-	tree selectForRelease: (tree nodeNamed: 'Clap').
 	self assert: (tree nodeNamed: 'Clap') children asArray equals: { (tree nodeNamed: 'Commander') }
 ]
 
@@ -322,6 +301,20 @@ BslReleaseTreeTest >> testDependencyUpToDate [
 ]
 
 { #category : 'tests' }
+BslReleaseTreeTest >> testDependencyWhoseBaselineIsNotLoadedIsNotSupported [
+
+	| clap |
+	self clapNeedingRelease.
+	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Other' declaring: '').
+	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
+	self assert: clap state equals: #notSupported.
+	self
+		assert: clap reason
+		equals:
+		'BaselineOfClap is not loaded in this image: a release works on the baselines of the image. Load it.'
+]
+
+{ #category : 'tests' }
 BslReleaseTreeTest >> testDependencyWithErrors [
 
 	| clap |
@@ -345,20 +338,6 @@ BslReleaseTreeTest >> testDependencyWithUnknownRights [
 	self assert: clap isSelectable.
 	self assert: clap isRightsUnknown.
 	self assert: clap stateText equals: 'needs release: 2 commits after v1.0.0 (push rights unknown)'
-]
-
-{ #category : 'tests' }
-BslReleaseTreeTest >> testDependencyWithoutBaselineAtItsHead [
-
-	| clap |
-	self clapNeedingRelease.
-	access repository: (self urlOf: 'Clap') baseline: (self baselineOf: 'Other' declaring: '').
-	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
-	self assert: clap state equals: #notSupported.
-	self
-		assert: clap reason
-		equals:
-		'the branch checked out in its clone has no BaselineOfClap: there is nothing to release from it. Check out the branch that holds BaselineOfClap.'
 ]
 
 { #category : 'tests - selection' }

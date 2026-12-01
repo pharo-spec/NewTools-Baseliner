@@ -140,30 +140,6 @@ BslIcebergRepositoryAccessTest >> tearDown [
 	super tearDown
 ]
 
-{ #category : 'tests' }
-BslIcebergRepositoryAccessTest >> testBaselineAtTag [
-
-	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
-	repository headCommit createTag: 'v1.1.0'.
-	self commitClapBaselineDeclaring: 'spec package: ''Clap-Commands''' message: 'Add the commands'.
-	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap at: 'v1.1.0')) equals: #( 'Clap-Core' )
-]
-
-{ #category : 'tests - errors' }
-BslIcebergRepositoryAccessTest >> testBaselineAtUnknownTagRaisesNotFound [
-
-	self should: [ access baselineNamed: 'Clap' of: self clap at: 'v9.0.0' ] raise: NotFound
-]
-
-{ #category : 'tests' }
-BslIcebergRepositoryAccessTest >> testBaselineCheckedOut [
-
-	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
-	repository headCommit createTag: 'v1.1.0'.
-	self commitClapBaselineDeclaring: 'spec package: ''Clap-Commands''' message: 'Add the commands'.
-	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
-]
-
 { #category : 'tests - writing' }
 BslIcebergRepositoryAccessTest >> testBaselineDocumentIsTheBaselineClassOfTheImage [
 
@@ -192,13 +168,6 @@ BslIcebergRepositoryAccessTest >> testBaselineDocumentOfAProjectWithoutBaselineI
 
 	access baselineEnvironment: SystemEnvironment new.
 	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) isNil
-]
-
-{ #category : 'tests' }
-BslIcebergRepositoryAccessTest >> testBaselineMissingAtTagIsNil [
-
-	self commitClapBaselineDeclaring: 'spec package: ''Clap-Core''' message: 'Add the baseline'.
-	self assert: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0') isNil
 ]
 
 { #category : 'tests' }

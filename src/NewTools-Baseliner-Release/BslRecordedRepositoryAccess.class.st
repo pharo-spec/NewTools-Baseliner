@@ -71,14 +71,6 @@ BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
 	^ self baselineNamed: aProjectName of: aProjectUrl atRef: #head
 ]
 
-{ #category : 'accessing' }
-BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
-
-	self clonedStatesAt: aProjectUrl.
-	((self tagsAt: aProjectUrl) includesKey: aTagName) ifFalse: [ NotFound signalFor: aTagName in: aProjectUrl ].
-	^ self baselineNamed: aProjectName of: aProjectUrl atRef: aTagName
-]
-
 { #category : 'private' }
 BslRecordedRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl atRef: aRef [
 	"The definitions of the baseline recorded at aRef, when it is BaselineOf<aProjectName>"

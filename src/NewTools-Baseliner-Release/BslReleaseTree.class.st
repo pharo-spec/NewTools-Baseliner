@@ -13,7 +13,7 @@ BslReleaseTree exampleRecorded
 
 My collaborators, each with one job:
 
-- `BslRepositoryAccess` answers every fact about a repository: whether it is cloned, its tags, its checked-out branch, its commits since a tag, whether it is dirty, unpushed or behind, the push rights of the user, and its baseline at a tag or at the checked-out commit. `BslIcebergRepositoryAccess` reads them from Iceberg, git and GitHub; `BslRecordedRepositoryAccess` answers recorded facts, so that I can be built without network.
+- `BslRepositoryAccess` answers every fact about a repository: whether it is cloned, its tags, its checked-out branch, its commits since a tag, whether it is dirty, unpushed or behind, the push rights of the user, and the baseline of a project as loaded in the image. `BslIcebergRepositoryAccess` reads them from Iceberg, git and GitHub; `BslRecordedRepositoryAccess` answers recorded facts, so that I can be built without network.
 - `BslBaselineDocument` is a baseline read as source. Its `currentVersion` tells the projects it depends on (for the profile of this image); its `declarations` tell how each one is written, which I need to know whether it can be pinned again.
 - `BslRepositoryDescription` reads a repository string, `github://owner/project:vX.Y.Z/src`, into its parts.
 - `BslValidator`, without package organizer, finds the errors of a baseline at level 1.
@@ -29,8 +29,7 @@ My collaborators, each with one job:
 
 Which baseline tells the dependencies of a project:
 - the root: the document I was given, what will be released;
-- a project selected to be released (`selectForRelease:`): its baseline at the checked-out commit, what will be released;
-- any other project: its baseline at the tag its parents pin, what they load.
+- any other project: its `BaselineOf` class loaded in the image (`BslRepositoryAccess>>baselineDocumentNamed:of:`); a release works on the baselines of the image only.
 
 ## The checks
 
@@ -58,7 +57,7 @@ Tags, by `checkTagsOf:`; each fails as ""not supported yet"" (stop):
 13. no tag that looks like a version without being a strict `vX.Y.Z` (`1.1`, `v2`, `V1.0-rc1`) reads above the latest `vX.Y.Z` tag, nor exists without one, since releases are numbered from the latest: `versionReadIn:` reads such a tag leniently (`v0.10` as 0.10.0). Old tags below the latest, such as `v0.10` next to `v3.1.0`, are ignored.
 
 Baseline, by `evaluate:`:
-14. the branch checked out has `BaselineOf<Name>`: otherwise ""not supported yet"" (stop).
+14. the image has `BaselineOf<Name>` loaded: otherwise ""not supported yet"" (stop).
 
 Release state, by `evaluate:releasing:` and `isReady:`, on the baseline that would be released:
 15. no error at level 1: otherwise ""has errors"", with the first error;
@@ -267,17 +266,6 @@ BslReleaseTree >> baselineNameOf: aNode [
 	^ 'BaselineOf' , aNode name
 ]
 
-{ #category : 'private - evaluating' }
-BslReleaseTree >> baselineOf: aNode at: aTagName [
-	"The baseline of aNode at aTagName, at its checked-out commit when aTagName is nil; nil when there is none"
-
-	| definitions |
-	definitions := aTagName
-		               ifNil: [ access baselineNamed: aNode name of: aNode projectUrl ]
-		               ifNotNil: [ access baselineNamed: aNode name of: aNode projectUrl at: aTagName ].
-	^ definitions ifNotNil: [ BslBaselineDocument onDefinitions: definitions origin: BslOrigin new ]
-]
-
 { #category : 'building' }
 BslReleaseTree >> build [
 	"Fetch every repository, check every project, and keep the choices of the projects still selectable. See buildTree, and the class comment for the architecture and the checks"
@@ -456,22 +444,19 @@ BslReleaseTree >> errorTextsOf: aDocument [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> evaluate: aNode [
-	"Check a dependency, its declaration checked already: repository (9, 10), tags (11-13), baseline at its checked-out commit (14), then its release state (15-21) on that baseline. Answer the baseline telling its dependencies: at its checked-out commit when it is selected to be released, at the tag its parents pin otherwise; nil after a failed check 1 to 14, so that its children are not read"
+	"Check a dependency, its declaration checked already: repository (9, 10), tags (11-13), baseline loaded in the image (14), then its release state (15-21) on that baseline. Answer that baseline, telling its dependencies; nil after a failed check 1 to 14, so that its children are not read"
 
-	| checkedOut |
+	| baseline |
 	aNode isNotSupported ifTrue: [ ^ nil ].
 	(self cloneAndFetch: aNode) ifFalse: [ ^ nil ].
 	(self checkTagsOf: aNode) ifFalse: [ ^ nil ].
-	checkedOut := self baselineOf: aNode at: nil.
-	checkedOut ifNil: [
-		aNode beNotSupported:
-			('the branch checked out in its clone has no {1}: there is nothing to release from it. Check out the branch that holds {1}.'
-				 format: { (self baselineNameOf: aNode) }).
+	baseline := self baselineDocumentOf: aNode.
+	baseline ifNil: [
+		aNode beNotSupported: ('{1} is not loaded in this image: a release works on the baselines of the image. Load it.' format:
+			 { (self baselineNameOf: aNode) }).
 		^ nil ].
-	self evaluate: aNode releasing: checkedOut.
-	^ (self isSelected: aNode)
-		  ifTrue: [ checkedOut ]
-		  ifFalse: [ self baselineOf: aNode at: aNode pinnedTagName ]
+	self evaluate: aNode releasing: baseline.
+	^ baseline
 ]
 
 { #category : 'private - evaluating' }

@@ -50,20 +50,6 @@ BslRecordedRepositoryAccessTest >> setUp [
 ]
 
 { #category : 'tests' }
-BslRecordedRepositoryAccessTest >> testBaselineAtTag [
-
-	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
-	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Commands''').
-	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0')) equals: #( 'Clap-Core' )
-]
-
-{ #category : 'tests - errors' }
-BslRecordedRepositoryAccessTest >> testBaselineAtUnknownTagRaisesNotFound [
-
-	self should: [ access baselineNamed: 'Clap' of: self clap at: 'v9.0.0' ] raise: NotFound
-]
-
-{ #category : 'tests' }
 BslRecordedRepositoryAccessTest >> testBaselineCheckedOut [
 
 	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
@@ -88,12 +74,6 @@ BslRecordedRepositoryAccessTest >> testBaselineDocumentIsSavedAtTheHead [
 BslRecordedRepositoryAccessTest >> testBaselineDocumentOfAProjectWithoutBaselineIsNil [
 
 	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) isNil
-]
-
-{ #category : 'tests' }
-BslRecordedRepositoryAccessTest >> testBaselineNotRecordedIsNil [
-
-	self assert: (access baselineNamed: 'Clap' of: self clap at: 'v1.0.0') isNil
 ]
 
 { #category : 'tests' }

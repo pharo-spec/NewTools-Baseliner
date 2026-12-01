@@ -1,5 +1,5 @@
 "
-I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I read its baselines at a tag or at its checked-out commit, I find which clone holds a baseline (`projectUrlOfBaseline:`, the repository of the root of a release), and I clone and fetch it. For a release I write to it: I answer its baseline at its head as a document that saves where the next commit takes it (`baselineDocumentNamed:of:`), commit that baseline (`commit:baselineNamed:message:`), push its branch (`push:`), tag its head (`tag:as:`) and push a tag (`pushTag:of:`); each signals an error when it fails.
+I am the only object through which the release of a project reaches git and GitHub. I answer what a release needs to know about a repository (its tags, the commits after a tag, the branch checked out, whether it has changes not committed or commits not pushed, whether it is behind its remote, whether the user may push to it), I find which clone holds a baseline (`projectUrlOfBaseline:`, the repository of the root of a release), and I clone and fetch it. For a release I write to it: I answer its baseline loaded in the image as a document that saves into its class (`baselineDocumentNamed:of:`), commit that baseline (`commit:baselineNamed:message:`), push its branch (`push:`), tag its head (`tag:as:`) and push a tag (`pushTag:of:`); each signals an error when it fails.
 
 A repository is named by its project URL, `type://owner/name` (for example `github://pharo-spec/NewTools-Baseliner`): the repository description of a baseline without its version and path.
 
@@ -47,20 +47,6 @@ BslRepositoryAccess class >> exampleRecordedFacts [
 { #category : 'writing' }
 BslRepositoryAccess >> baselineDocumentNamed: aProjectName of: aProjectUrl [
 	"A BslBaselineDocument on BaselineOf<aProjectName> at the head of the clone of aProjectUrl, saving where the next commit takes it; nil when there is none"
-
-	^ self subclassResponsibility
-]
-
-{ #category : 'accessing' }
-BslRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
-	"The Monticello definitions of BaselineOf<aProjectName> at the checked-out head of the clone of aProjectUrl (what a release would release), nil when it has none there"
-
-	^ self subclassResponsibility
-]
-
-{ #category : 'accessing' }
-BslRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
-	"The Monticello definitions of BaselineOf<aProjectName> at the tag aTagName of the clone of aProjectUrl (what a project pinned to it loads), nil when it has none there"
 
 	^ self subclassResponsibility
 ]

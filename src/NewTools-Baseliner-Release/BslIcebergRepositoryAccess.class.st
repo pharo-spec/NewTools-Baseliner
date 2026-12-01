@@ -82,34 +82,6 @@ BslIcebergRepositoryAccess >> baselineEnvironment: anEnvironment [
 	baselineEnvironment := anEnvironment
 ]
 
-{ #category : 'private' }
-BslIcebergRepositoryAccess >> baselineNamed: aProjectName in: aRepository at: aCommit [
-	"Read from aCommit as IceMetacelloRepositoryAdapter>>baselineOf:atVersion: reads it: nothing is checked out nor loaded"
-
-	| name |
-	name := 'BaselineOf' , aProjectName.
-	(aCommit includesPackageNamed: name) ifFalse: [ ^ nil ].
-	^ (aRepository mcVersionFor:
-		   (IceSavedPackageVersion fromCommit: aCommit package: (IcePackage named: name repository: aRepository) mcPackage)) snapshot
-		  definitions
-]
-
-{ #category : 'accessing' }
-BslIcebergRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl [
-
-	| repository |
-	repository := self repositoryAt: aProjectUrl.
-	^ self baselineNamed: aProjectName in: repository at: repository headCommit
-]
-
-{ #category : 'accessing' }
-BslIcebergRepositoryAccess >> baselineNamed: aProjectName of: aProjectUrl at: aTagName [
-
-	| repository |
-	repository := self repositoryAt: aProjectUrl.
-	^ self baselineNamed: aProjectName in: repository at: (self tagNamed: aTagName in: repository of: aProjectUrl) commit
-]
-
 { #category : 'accessing' }
 BslIcebergRepositoryAccess >> branchOf: aProjectUrl [
 
