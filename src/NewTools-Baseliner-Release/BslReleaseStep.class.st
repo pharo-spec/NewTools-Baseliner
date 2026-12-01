@@ -52,7 +52,7 @@ BslReleaseStep class >> project: aNode [
 
 { #category : 'printing' }
 BslReleaseStep >> description [
-	"What I do, in the words of the release plan, starting lowercase: 'tag v1.0.1'"
+	"What I do, in the words of the release plan, starting lowercase: 'create version v1.0.1'"
 
 	^ self subclassResponsibility
 ]
@@ -98,7 +98,7 @@ BslReleaseStep >> setProject: aNode [
 
 { #category : 'printing' }
 BslReleaseStep >> text [
-	"My description, after the project I change: 'Clap: tag v1.0.1'"
+	"My description, after the project I change: 'Clap: create version v1.0.1'"
 
 	^ '{1}: {2}' format: {
 		  projectName.

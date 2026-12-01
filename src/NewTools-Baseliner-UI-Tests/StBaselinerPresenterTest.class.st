@@ -608,7 +608,7 @@ StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
 		self
 			assert: release model root stateText
 			equals:
-			'not ready: no Iceberg repository of this image holds BaselineOfProbe: a release needs the clone of its repository to fetch, commit, tag and push. Clone its repository in Iceberg, or add the clone you have.' ]
+			'not ready: no Iceberg repository of this image holds BaselineOfProbe: a release needs the clone of its repository to fetch, commit, create versions and push. Clone its repository in Iceberg, or add the clone you have.' ]
 		ensure: [ release withWindowDo: [ :window | window close ] ]
 ]
 

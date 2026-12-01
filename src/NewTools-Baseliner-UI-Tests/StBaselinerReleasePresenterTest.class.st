@@ -296,7 +296,7 @@ StBaselinerReleasePresenterTest >> testTheColumns [
 
 	self
 		assert: (presenter projectTree columns collect: [ :each | each title ] as: Array)
-		equals: #( 'Project' 'Release' 'State' 'Latest tag' 'New tag' 'Commits' 'Details' )
+		equals: #( 'Project' 'Release' 'State' 'Current version' 'New version' 'Commits' 'Details' )
 ]
 
 { #category : 'tests' }

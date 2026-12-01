@@ -42,7 +42,7 @@ BslReleaseRunnerTest >> testAFailedRunTellsWhatIsDoneAndWhatRemains [
 	self
 		assert: (runner done collect: [ :each | each text ] as: Array)
 		equals:
-		#( 'Commander: tag v2.0.1' 'Commander: push the tag v2.0.1' 'Clap: pin Commander to v2.0.1' 'Clap: commit "Pin Commander to v2.0.1"' ).
+		#( 'Commander: create version v2.0.1' 'Commander: push version v2.0.1' 'Clap: pin Commander to v2.0.1' 'Clap: commit "Pin Commander to v2.0.1"' ).
 	self assert: runner remaining size equals: 5
 ]
 
@@ -118,10 +118,10 @@ BslReleaseRunnerTest >> testTextOfAFailedRun [
 	self release: 'Clap'.
 	access repository: (self urlOf: 'Clap') failOn: #pushTag.
 	self assert: tree runner run text equals: 'Done
-  1. Clap: tag v1.0.1
+  1. Clap: create version v1.0.1
 
 Failed
-  2. Clap: push the tag v1.0.1
+  2. Clap: push version v1.0.1
      pushTag of github://pharo-contributions/Clap failed (recorded)
 
 Not done
@@ -135,8 +135,8 @@ BslReleaseRunnerTest >> testTextOfASuccessfulRun [
 	self clapOnCommander.
 	self release: 'Clap'.
 	self assert: tree runner run text equals: 'Done
-  1. Clap: tag v1.0.1
-  2. Clap: push the tag v1.0.1
+  1. Clap: create version v1.0.1
+  2. Clap: push version v1.0.1
   3. Root: pin Clap to v1.0.1
   4. Root: commit "Pin Clap to v1.0.1"'
 ]

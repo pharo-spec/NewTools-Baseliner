@@ -36,7 +36,7 @@ BslTagStep class >> project: aNode tag: aTagName [
 { #category : 'printing' }
 BslTagStep >> description [
 
-	^ 'tag ' , tagName
+	^ 'create version ' , tagName
 ]
 
 { #category : 'running' }

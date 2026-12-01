@@ -14,7 +14,7 @@ StBaselinerReleasePresenter exampleNewToolsBaseliner
 
 - I only show the tree: the states and their reasons are decided by `BslReleaseTree` (its class comment lists the checks), the texts by `BslReleaseNode` (`stateName`, `detailText`, `stateText`).
 - Every project is reachable without opening a row: the rows having dependencies are opened under the parent each project was first met through. A project shared by several parents, or met again through a cycle, appears under each of them but is opened once.
-- The commits are counted from the latest version tag only: a project without one shows no count, its details say ""no version tag yet"".
+- The commits are counted from the current version only: a project without one shows no count, its details say ""no version yet"".
 - Building the tree fetches every repository and may clone some: it runs as a job showing that the repositories are being read (`build:`), before I open and on Refresh.
 
 ## Usage
@@ -93,7 +93,7 @@ StBaselinerReleasePresenter class >> menuCommandOn: aBuilder [
 		parent: #Versioning;
 		order: 1.2;
 		iconName: #publish;
-		help: 'Release a project and its dependencies: tag them and pin their baselines to the new tags';
+		help: 'Release a project and its dependencies: create their new versions and pin their baselines to them';
 		action: [ self openChoosingBaseline ]
 ]
 
@@ -274,14 +274,14 @@ StBaselinerReleasePresenter >> initializePresenters [
 	planButton := self newToolbarButton
 		              label: 'Plan...';
 		              icon: (self iconNamed: #smallLoadProject);
-		              help: 'Show every tag, commit and push the release of the selected projects would make, in order';
+		              help: 'Show every version, commit and push the release of the selected projects would make, in order';
 		              action: [ self showPlan ];
 		              disable;
 		              yourself.
 	releaseButton := self newToolbarButton
 		                 label: 'Release...';
 		                 icon: (self iconNamed: #publish);
-		                 help: 'Show the plan, then, once accepted, make its tags, commits and pushes, stopping at the first that fails';
+		                 help: 'Show the plan, then, once accepted, make its versions, commits and pushes, stopping at the first that fails';
 		                 action: [ self releaseSelection ];
 		                 disable;
 		                 yourself.
@@ -307,7 +307,7 @@ StBaselinerReleasePresenter >> initializePresenters [
 		               yourself.
 	tagInput := self newTextInput
 		            placeholder: 'vX.Y.Z';
-		            help: 'The tag to release the selected project with: a new vX.Y.Z after its latest version tag';
+		            help: 'The version to release the selected project with: a new vX.Y.Z after its current version';
 		            yourself.
 	proposalButtons := (1 to: 3) collect: [ :each | self newButton ].
 	refusalLabel := self newLabel.
@@ -620,7 +620,7 @@ StBaselinerReleasePresenter >> tagLayout [
 	| row |
 	row := SpBoxLayout newLeftToRight
 		       spacing: 5;
-		       add: 'New tag' expand: false;
+		       add: 'New version' expand: false;
 		       add: tagInput withConstraints: [ :constraints | constraints width: 90 ];
 		       yourself.
 	proposalButtons do: [ :each | row add: each expand: false ].
@@ -648,8 +648,8 @@ StBaselinerReleasePresenter >> textColumns [
 
 	^ {
 		  ('State' -> 110 -> [ :node | node stateName ]).
-		  ('Latest tag' -> 80 -> [ :node | self latestTagOf: node ]).
-		  ('New tag' -> 80 -> [ :node | (self model tagOf: node) ifNil: [ '' ] ]).
+		  ('Current version' -> 80 -> [ :node | self latestTagOf: node ]).
+		  ('New version' -> 80 -> [ :node | (self model tagOf: node) ifNil: [ '' ] ]).
 		  ('Commits' -> 70 -> [ :node | self commitCountOf: node ]).
 		  ('Details' -> nil -> [ :node | node detailText ]) }
 ]

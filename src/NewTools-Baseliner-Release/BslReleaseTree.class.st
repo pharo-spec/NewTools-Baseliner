@@ -241,7 +241,7 @@ BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 			^ self
 				  notSupported: aNode
 				  because:
-					  ('{1} declares it without spec baseline: ''{2}'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new tag. Declare it that way in {1}.'
+					  ('{1} declares it without spec baseline: ''{2}'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new version. Declare it that way in {1}.'
 						   format: {
 							   aDocument baselineClassName.
 							   aNode name }) ].
@@ -298,7 +298,7 @@ BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
 	aDeclaredNode isNotSupported ifTrue: [ ^ aNode beNotSupported: aDeclaredNode reason ].
 	aNode pinnedTagName = aDeclaredNode pinnedTagName ifTrue: [ ^ self ].
 	aNode beNotSupported:
-		('{1} pins it to {2} and {3} to {4}: a release would not know which version to start from. Pin the same tag in both baselines.'
+		('{1} pins it to {2} and {3} to {4}: a release would not know which version to start from. Pin the same version in both baselines.'
 			 format: {
 				 (self baselineNameOf: aNode parents first).
 				 aNode pinnedTagName.
@@ -319,10 +319,10 @@ BslReleaseTree >> checkLooseTagsOf: aNode in: someTags [
 		         ifNone: [ ^ true ].
 	aNode beNotSupported: (latest
 		 ifNil: [
-			 'its repository has the tag {1}, which looks like a version, but no vX.Y.Z tag: a release numbers the new tag from the latest vX.Y.Z tag, and would ignore {1}. Rename its version tags as vX.Y.Z tags.'
+			 'its repository has the tag {1}, which looks like a version, but no vX.Y.Z version: a release numbers the new version from the current vX.Y.Z version, and would ignore {1}. Rename its versions as vX.Y.Z.'
 				 format: { loose name } ]
 		 ifNotNil: [
-			 'its repository has the tag {1}, which reads as a version above its latest vX.Y.Z tag, {2}, but is not of the form vX.Y.Z: a release numbers the new tag from {2}, and would ignore {1}. Rename {1} as a vX.Y.Z tag, or delete it.'
+			 'its repository has the tag {1}, which reads as a version above its current vX.Y.Z version, {2}, but is not of the form vX.Y.Z: a release numbers the new version from {2}, and would ignore {1}. Rename {1} as vX.Y.Z, or delete it.'
 				 format: {
 					 loose name.
 					 latest name } ]).
@@ -339,7 +339,7 @@ BslReleaseTree >> checkPinOf: aNode in: someTags [
 	parent := self baselineNameOf: aNode parents first.
 	tag := someTags detect: [ :each | each name = pinned ] ifNone: [
 		       aNode beNotSupported:
-			       ('{1} pins it to {2}, which is not a tag of {3} (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing vX.Y.Z tag.'
+			       ('{1} pins it to {2}, which is not a version of {3} (a branch?), so Metacello loads whatever that branch holds. A release compares its commits with the pinned vX.Y.Z version, then pins the new version instead. In {1}, pin it to an existing vX.Y.Z version.'
 				        format: {
 					        parent.
 					        pinned.
@@ -347,7 +347,7 @@ BslReleaseTree >> checkPinOf: aNode in: someTags [
 		       ^ false ].
 	tag isVersionTag ifTrue: [ ^ true ].
 	aNode beNotSupported:
-		('{1} pins it to the tag {2}, which is not of the form vX.Y.Z: a release numbers its new tag from the pinned one. Tag that commit vX.Y.Z, and pin that tag in {1}.'
+		('{1} pins it to {2}, which is not of the form vX.Y.Z: a release numbers its new version from the pinned one. Tag that commit vX.Y.Z, and pin that version in {1}.'
 			 format: {
 				 parent.
 				 pinned }).
@@ -386,13 +386,13 @@ BslReleaseTree >> declare: aNode in: aDocument [
 	description := BslRepositoryDescription fromString: string.
 	description ifNil: [
 		^ aNode beNotSupported:
-			  ('its repository, {1}, is not of the form type://owner/project:version/path: a release can neither read its tag nor replace it. Write it in that form.'
+			  ('its repository, {1}, is not of the form type://owner/project:version/path: a release can neither read its version nor replace it. Write it in that form.'
 				   format: { string }) ].
 	aNode repository: description.
 	description isGitHub ifFalse: [ ^ aNode beNotSupported: (self notOnGitHubReason: string) ].
 	description version ifNil: [
 		^ aNode beNotSupported:
-			  ('{1} does not pin it to a version: its repository, {2}, names no tag, so Metacello loads its default branch. A release compares its commits with the pinned vX.Y.Z tag, then pins the new tag instead. In {1}, pin it to an existing tag: {3}.'
+			  ('{1} does not pin it to a version: its repository, {2}, names no version, so Metacello loads its default branch. A release compares its commits with the pinned vX.Y.Z version, then pins the new version instead. In {1}, pin it to an existing version: {3}.'
 				   format: {
 					   aDocument baselineClassName.
 					   string.
@@ -481,7 +481,7 @@ BslReleaseTree >> evaluateRoot [
 
 	projectUrl ifNil: [
 		root beNotReady:
-			('no Iceberg repository of this image holds {1}: a release needs the clone of its repository to fetch, commit, tag and push. Clone its repository in Iceberg, or add the clone you have.'
+			('no Iceberg repository of this image holds {1}: a release needs the clone of its repository to fetch, commit, create versions and push. Clone its repository in Iceberg, or add the clone you have.'
 				 format: { document baselineClassName }).
 		^ document ].
 	(root repository isNotNil and: [ root repository isGitHub ]) ifFalse: [
@@ -489,7 +489,7 @@ BslReleaseTree >> evaluateRoot [
 		^ document ].
 	(access isCloned: projectUrl) ifFalse: [
 		root beNotReady:
-			('no clone of {1} in Iceberg: a release needs it to fetch, commit, tag and push. Clone it in Iceberg.' format: { projectUrl }).
+			('no clone of {1} in Iceberg: a release needs it to fetch, commit, create versions and push. Clone it in Iceberg.' format: { projectUrl }).
 		^ document ].
 	(self fetch: root) ifFalse: [ ^ document ].
 	(self checkTagsOf: root) ifFalse: [ ^ document ].
@@ -517,14 +517,14 @@ BslReleaseTree >> isReady: aNode [
 	| url |
 	url := aNode projectUrl.
 	(access branchOf: url) ifNil: [
-		aNode beNotReady: 'no branch is checked out in its clone: a release commits and tags on a branch. Check out a branch.'.
+		aNode beNotReady: 'no branch is checked out in its clone: a release commits and creates versions on a branch. Check out a branch.'.
 		^ false ].
 	(access hasUncommittedChanges: url) ifTrue: [
 		aNode beNotReady:
-			'the image has changes of its packages that are not committed: a tag must hold everything that is released. Commit them, then push.'.
+			'the image has changes of its packages that are not committed: a version must hold everything that is released. Commit them, then push.'.
 		^ false ].
 	(access hasUnpushedCommits: url) ifTrue: [
-		aNode beNotReady: 'its branch has commits that are not pushed: a tag must point at a commit everyone can load. Push them.'.
+		aNode beNotReady: 'its branch has commits that are not pushed: a version must point at a commit everyone can load. Push them.'.
 		^ false ].
 	(access isBehind: url) ifTrue: [
 		aNode beBehind.
@@ -549,13 +549,13 @@ BslReleaseTree >> literalRepositoryOf: aNode in: aDocument [
 		^ self
 			  notSupported: aNode
 			  because:
-				  ('{1} declares it without a repository, so a release has no tag to replace. In {1}, add spec repository: ''github://owner/project:vX.Y.Z/path'' to its declaration.'
+				  ('{1} declares it without a repository, so a release has no version to replace. In {1}, add spec repository: ''github://owner/project:vX.Y.Z/path'' to its declaration.'
 					   format: { parent }) ].
 	(repositories allSatisfy: [ :each | each arguments first isLiteralNode and: [ each arguments first value isString ] ]) ifFalse: [
 		^ self
 			  notSupported: aNode
 			  because:
-				  ('{1} computes its repository instead of writing it as a string: a release replaces the repository by one with the new tag, and would lose the computation. Write the repository as a literal string in {1}.'
+				  ('{1} computes its repository instead of writing it as a string: a release replaces the repository by one with the new version, and would lose the computation. Write the repository as a literal string in {1}.'
 					   format: { parent }) ].
 	strings := (repositories collect: [ :each | each arguments first value ] as: Set) sorted.
 	strings size = 1 ifFalse: [

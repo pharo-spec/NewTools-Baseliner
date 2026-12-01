@@ -143,7 +143,7 @@ BslReleaseNode >> commits: subjectLines [
 BslReleaseNode >> commitsText [
 	"What changed since my latest tag, nil when it is unknown"
 
-	latestTag ifNil: [ ^ commits ifNotNil: [ 'no version tag yet' ] ].
+	latestTag ifNil: [ ^ commits ifNotNil: [ 'no version yet' ] ].
 	commits ifNil: [ ^ nil ].
 	commits ifEmpty: [ ^ latestTag name ].
 	^ '{1} {2} after {3}' format: {

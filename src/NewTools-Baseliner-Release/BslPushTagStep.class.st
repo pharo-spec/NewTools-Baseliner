@@ -17,7 +17,7 @@ Class {
 { #category : 'printing' }
 BslPushTagStep >> description [
 
-	^ 'push the tag ' , tagName
+	^ 'push version ' , tagName
 ]
 
 { #category : 'running' }
