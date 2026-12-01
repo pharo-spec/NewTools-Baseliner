@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows where it names the element (or the next one of its chain), and its context menu is the one it has in the tree. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); clicking one selects it in the tree, which shows its declaration, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again, asking first when changes are not saved. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -445,7 +445,7 @@ StBaselinerPresenter >> connectElementTree [
 	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
 	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
-	requirerList whenSelectedItemChangedDo: [ :chain | chain ifNotNil: [ self showUseOf: chain ] ]
+	requirerList whenActivatedDo: [ :selection | selection selectedItem ifNotNil: [ :chain | self selectElementNamed: chain first ] ]
 ]
 
 { #category : 'initialization' }
@@ -798,7 +798,7 @@ StBaselinerPresenter >> initializePresenters [
 
 { #category : 'initialization' }
 StBaselinerPresenter >> initializeToolbar [
-	"Save and Undo have their own toolbar, laid out just after the Vs Image check box (defaultLayout), apart from the buttons reading a baseline"
+	"Save and Undo have their own toolbar, laid out just after the Vs Image check box (defaultLayout), apart from the buttons reading a baseline. Refresh is the rightmost button"
 
 	saveButton := self newToolbarButton
 		              label: 'Save';
@@ -833,6 +833,13 @@ StBaselinerPresenter >> initializeToolbar [
 			            help:
 				            'Show which projects of this baseline and its dependencies need a release, and why the others cannot be released. Asks first whether to save the unsaved changes';
 			            action: [ self openRelease ];
+			            yourself);
+		           addItemRight: (self newToolbarButton
+			            label: 'Refresh';
+			            icon: (self iconNamed: #smallUpdate);
+			            help:
+				            'Read the baseline class again, changed elsewhere maybe, and check it again. Asks first when changes are not saved';
+			            action: [ self refresh ];
 			            yourself);
 		           yourself.
 	editToolbar := self newToolbar
@@ -1037,10 +1044,11 @@ StBaselinerPresenter >> newRequirerList [
 	"The packages and groups needing the element selected in the tree, each with the chain leading to it"
 
 	^ self newList
+		  activateOnSingleClick;
 		  display: [ :chain | self requirerChainText: chain ];
 		  displayIcon: [ :chain | (self elementNamed: chain first) ifNotNil: [ :spec | self iconOf: spec ] ];
 		  help:
-			  'The packages and groups needing the element selected in the tree. Select one to see where it names it, or the element leading to it';
+			  'The packages and groups needing the element selected in the tree. Click one to select it in the tree and see its source';
 		  contextMenu: [ self requirerMenu ];
 		  yourself
 ]
@@ -1188,6 +1196,18 @@ StBaselinerPresenter >> rankOf: aFinding [
 	aFinding isError ifTrue: [ ^ 1 ].
 	aFinding isWarning ifTrue: [ ^ 2 ].
 	^ 3
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> refresh [
+	"Read the baseline again from its class, changed elsewhere maybe (a browser, a load), and check it again. Its unsaved changes would be lost: ask first. A baseline given as text is only checked again"
+
+	self model ifNil: [ ^ self ].
+	self model origin canSave ifFalse: [ ^ self modelChanged ].
+	(self model hasUnsavedChanges and: [
+		 (self application confirm: 'Refreshing reads the baseline class again and drops the changes not saved. Refresh anyway?') not ])
+		ifTrue: [ ^ self ].
+	self model: (BslBaselineDocument onClass: self model origin baselineClass)
 ]
 
 { #category : 'private - release' }
@@ -1475,15 +1495,6 @@ StBaselinerPresenter >> showRequirersOfSelection [
 	"Draw the rows of the tree again: the elements needing the element selected are in bold when they name it, in italic when they need it through others"
 
 	elementTree refresh
-]
-
-{ #category : 'private - requirers' }
-StBaselinerPresenter >> showUseOf: aChain [
-	"Show where the first element of aChain names the next one, in its requires: or among its members"
-
-	(self model declarationsNamed: aChain first in: self profile) do: [ :declaration |
-		(declaration node allChildren detect: [ :node | node isLiteralNode and: [ node value = aChain second ] ] ifNone: [ nil ])
-			ifNotNil: [ :node | ^ self showLocation: (BslSourceLocation selector: declaration selector node: node) ] ]
 ]
 
 { #category : 'private - findings' }

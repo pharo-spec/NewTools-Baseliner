@@ -501,6 +501,16 @@ StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	self assert: (self findingKinds includes: #unloadedPackage)
 ]
 
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testClickingARequirerSelectsItInTheTree [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	presenter requirerList clickAtIndex: 1.
+	self assert: presenter selectedElementName equals: 'Generators'.
+	self assert: (presenter sourceCode selectedText beginsWith: 'package: ''Generators''')
+]
+
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
 
@@ -596,6 +606,50 @@ StBaselinerPresenterTest >> testOpeningTheReleaserOfAProjectWithoutCloneReleases
 	presenter repositoryAccess: BslRecordedRepositoryAccess new.
 	release := self openReleaserOf: 'Metacello'.
 	self assert: release model document origin baselineClass identicalTo: BaselineOfMetacello
+]
+
+{ #category : 'tests - refresh' }
+StBaselinerPresenterTest >> testRefreshAsksBeforeDroppingTheUnsavedChanges [
+
+	self useDocumentOnClass.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter refresh ].
+	self assert: presenter model hasUnsavedChanges
+]
+
+{ #category : 'tests - refresh' }
+StBaselinerPresenterTest >> testRefreshDropsTheUnsavedChangesWhenAccepted [
+
+	self useDocumentOnClass.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	SpWindowSimulateOpenModal
+		value: [ :dialog |
+			dialog beOk.
+			dialog close ]
+		during: [ presenter refresh ].
+	self deny: presenter model hasUnsavedChanges
+]
+
+{ #category : 'tests - refresh' }
+StBaselinerPresenterTest >> testRefreshIsTheRightmostButtonOfTheToolbar [
+
+	self assert: presenter toolbar rightItems last label equals: 'Refresh'
+]
+
+{ #category : 'tests - refresh' }
+StBaselinerPresenterTest >> testRefreshReadsTheBaselineClassAgain [
+
+	| baselineClass |
+	self useDocumentOnClass.
+	baselineClass := presenter model origin baselineClass.
+	baselineClass
+		compile: (BslBaselineDocument baselineMethodDeclaring: 'spec package: ''Extra''')
+		classified: #baselines
+		withStamp: nil
+		notifying: nil
+		logSource: false.
+	presenter refresh.
+	self assert: ((presenter elementsIn: #packages) collect: [ :each | each name ]) equals: #( 'Extra' )
 ]
 
 { #category : 'tests' }
@@ -729,15 +783,6 @@ StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
 	self deny: presenter undoButton isEnabled
 ]
 
-{ #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testSelectingADirectRequirerShowsWhereItNamesTheElement [
-
-	self useGraphGenerators.
-	self selectElement: 'PolyMath'.
-	presenter requirerList selectIndex: 1.
-	self assert: presenter sourceCode selectedText equals: '''PolyMath'''
-]
-
 { #category : 'tests' }
 StBaselinerPresenterTest >> testSelectingAFindingShowsItsLocation [
 
@@ -798,16 +843,6 @@ StBaselinerPresenterTest >> testSelectingAnElementShowsItsDeclaration [
 	self selectElement: 'UI'.
 	self assert: presenter sourceCode text asString equals: (document sourceOf: location selector) asString.
 	self assert: presenter sourceCode selectionInterval equals: location interval
-]
-
-{ #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testSelectingAnIndirectRequirerShowsWhereItNamesTheNextElement [
-
-	self useGraphGenerators.
-	self selectElement: 'PolyMath'.
-	presenter requirerList selectIndex: 3.
-	self assert: (presenter sourceCode text asString includesSubstring: 'Generators-Tests').
-	self assert: presenter sourceCode selectedText equals: '''Generators'''
 ]
 
 { #category : 'tests - transformations' }

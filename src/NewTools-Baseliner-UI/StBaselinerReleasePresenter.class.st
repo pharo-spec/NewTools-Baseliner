@@ -287,7 +287,8 @@ StBaselinerReleasePresenter >> initializePresenters [
 	releaseButton := self newToolbarButton
 		                 label: 'Release...';
 		                 icon: (self iconNamed: #publish);
-		                 help: 'Show the plan, then, once accepted, make its versions, commits and pushes, stopping at the first that fails';
+		                 help:
+			                 'Show the plan, then, once accepted, make its versions, commits and pushes, stopping at the first that fails';
 		                 action: [ self releaseSelection ];
 		                 disable;
 		                 yourself.
@@ -298,14 +299,14 @@ StBaselinerReleasePresenter >> initializePresenters [
 			            help: 'Open the release of a baseline of the image (a BaselineOf class)';
 			            action: [ self openFromImage ];
 			            yourself);
-		           add: (self newToolbarButton
+		           add: planButton;
+		           add: releaseButton;
+		           addItemRight: (self newToolbarButton
 			            label: 'Refresh';
 			            icon: (self iconNamed: #smallUpdate);
 			            help: 'Fetch every repository and check every project again';
 			            action: [ self refresh ];
 			            yourself);
-		           add: planButton;
-		           add: releaseButton;
 		           yourself.
 	projectTree := self newProjectTree.
 	detailsText := self newText
@@ -659,6 +660,12 @@ StBaselinerReleasePresenter >> textsOf: aNode [
 	"The texts the row of aNode shows after its name"
 
 	^ self textColumns collect: [ :each | each value value: aNode ]
+]
+
+{ #category : 'accessing' }
+StBaselinerReleasePresenter >> toolbar [
+
+	^ toolbar
 ]
 
 { #category : 'private - showing' }

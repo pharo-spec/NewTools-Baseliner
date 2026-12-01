@@ -178,6 +178,12 @@ StBaselinerReleasePresenterTest >> testOpeningFromTheImageShowsTheReleaseOfTheCh
 ]
 
 { #category : 'tests' }
+StBaselinerReleasePresenterTest >> testRefreshIsTheRightmostButtonOfTheToolbar [
+
+	self assert: presenter toolbar rightItems last label equals: 'Refresh'
+]
+
+{ #category : 'tests' }
 StBaselinerReleasePresenterTest >> testRefreshReadsTheRepositoriesAgain [
 
 	tree access beDirty: 'github://pharo-contributions/Clap'.
