@@ -198,7 +198,7 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 				    initialAnswer:
 				    (aSpec referencedSpec repositoryDescriptions ifEmpty: [ '' ] ifNotEmpty: [ :descriptions | descriptions first ]))
 				   ifNotNil: [ :repository | BslSetProjectRepository project: name repository: repository ] ]).
-		  ('Change the tag...' -> [ self changeTagTransformationFor: aSpec ]).
+		  ('Change the version...' -> [ self changeTagTransformationFor: aSpec ]).
 		  ('Groups to load...' -> [
 			   (self
 				    request: 'Groups of the project to load, separated by spaces; none for its default group'
@@ -351,7 +351,7 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 		        on: NotFound
 		        do: [ #(  ) ].
 	tags ifEmpty: [
-		self inform: 'No tag found in the clone of ' , description projectUrl.
+		self inform: 'No version found in the clone of ' , description projectUrl.
 		^ nil ].
 	^ (self chooseTagOf: aSpec among: tags current: description version) ifNotNil: [ :tag |
 		  BslSetProjectRepository project: aSpec name repository: (description withVersion: tag) asString ]
@@ -385,7 +385,7 @@ StBaselinerPresenter >> chooseTagOf: aSpec among: tagNames current: aVersion [
 
 	^ self application newSelect
 		  title: 'Baseliner';
-		  message: ('Pin {1} (now {2}) to one of its most recent tags' format: {
+		  message: ('Pin {1} (now {2}) to one of its most recent versions' format: {
 			   aSpec name.
 			   (aVersion ifNil: [ 'no version' ]) });
 		  items: tagNames;
@@ -1123,7 +1123,7 @@ StBaselinerPresenter >> pinActionsFor: aFinding [
 	url := (self projectUrlOfFinding: aFinding) ifNil: [ ^ #(  ) ].
 	(self repositoryAccess isCloned: url) ifFalse: [ ^ #(  ) ].
 	project := self projectOfFinding: aFinding.
-	^ { (('Pin {1} to a recent tag...' format: { project name })
+	^ { (('Pin {1} to a recent version...' format: { project name })
 	   -> [ self previewAndApply: (self changeTagTransformationFor: project) ]) }
 ]
 

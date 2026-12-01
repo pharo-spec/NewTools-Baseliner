@@ -838,7 +838,7 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 
 	self
 		assert: ((presenter actionsFor: (self elementNamed: 'Clap')) collect: [ :each | each key ] as: Array)
-		equals: #( 'Set the repository...' 'Change the tag...' 'Groups to load...' 'Remove the project' )
+		equals: #( 'Set the repository...' 'Change the version...' 'Groups to load...' 'Remove the project' )
 ]
 
 { #category : 'tests - all findings' }
@@ -1017,7 +1017,7 @@ StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
 StBaselinerPresenterTest >> testTheMenuOfAFindingOnAClonedProjectOffersToUpdateItAndPinIt [
 
 	self useBaselineWithAnUnpinnedClap.
-	self assert: self findingMenuItemNames equals: #( 'Update the clone of github://o/clap' 'Pin Clap to a recent tag...' )
+	self assert: self findingMenuItemNames equals: #( 'Update the clone of github://o/clap' 'Pin Clap to a recent version...' )
 ]
 
 { #category : 'tests - clones' }

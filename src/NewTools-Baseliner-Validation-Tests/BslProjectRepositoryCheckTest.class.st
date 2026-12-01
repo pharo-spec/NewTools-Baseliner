@@ -38,7 +38,7 @@ BslProjectRepositoryCheckTest >> testAProjectOnABranchIsAWarning [
 	self
 		assert: findings first text
 		equals:
-		'The project ''P'' follows the branch ''master'' of github://o/p:master/src: pin a version, for example a tag such as v1.2.0'
+		'The project ''P'' follows the branch ''master'' of github://o/p:master/src: pin a version, for example v1.2.0'
 ]
 
 { #category : 'tests' }
@@ -60,7 +60,7 @@ BslProjectRepositoryCheckTest >> testAProjectWithoutVersionIsAWarning [
 	self
 		assert: (self textsOf: (self findingsForRepository: 'github://o/p/src'))
 		equals:
-		#( 'The project ''P'' is loaded from github://o/p/src, which names no version: pin one, for example a tag such as v1.2.0' )
+		#( 'The project ''P'' is loaded from github://o/p/src, which names no version: pin one, for example v1.2.0' )
 ]
 
 { #category : 'tests' }
@@ -73,7 +73,7 @@ BslProjectRepositoryCheckTest >> testARangeOfVersionsIsAWarning [
 	self
 		assert: findings first text
 		equals:
-		'The project ''P'' follows the versions v1.x.x of github://o/p:v1.x.x/src: each load can take a newer one; pin a version, for example a tag such as v1.2.0'
+		'The project ''P'' follows the versions v1.x.x of github://o/p:v1.x.x/src: each load can take a newer one; pin a version, for example v1.2.0'
 ]
 
 { #category : 'tests' }
@@ -88,7 +88,7 @@ BslProjectRepositoryCheckTest >> testAShortRangeOfVersionsIsAWarning [
 	self
 		assert: (self textsOf: (self findingsForRepository: 'github://o/p:v1.x/src'))
 		equals:
-		#( 'The project ''P'' follows the versions v1.x of github://o/p:v1.x/src: each load can take a newer one; pin a version, for example a tag such as v1.2.0' )
+		#( 'The project ''P'' follows the versions v1.x of github://o/p:v1.x/src: each load can take a newer one; pin a version, for example v1.2.0' )
 ]
 
 { #category : 'tests' }
@@ -121,8 +121,8 @@ BslProjectRepositoryCheckTest >> testTheExampleOfTheClassComment [
 	self
 		assert: (self demoTextsOf: BslProjectRepositoryCheck)
 		equals:
-			#( 'The project ''Bloc'' follows the branch ''master'' of github://pharo-graphics/Bloc:master/src: pin a version, for example a tag such as v1.2.0'
-			   'The project ''Toplo'' follows the versions v1.x.x of github://pharo-graphics/Toplo:v1.x.x/src: each load can take a newer one; pin a version, for example a tag such as v1.2.0'
-			   'The project ''Clap'' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example a tag such as v1.2.0'
+			#( 'The project ''Bloc'' follows the branch ''master'' of github://pharo-graphics/Bloc:master/src: pin a version, for example v1.2.0'
+			   'The project ''Toplo'' follows the versions v1.x.x of github://pharo-graphics/Toplo:v1.x.x/src: each load can take a newer one; pin a version, for example v1.2.0'
+			   'The project ''Clap'' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example v1.2.0'
 			   'The project ''Roassal'' has no repository: Metacello loads it only if it is already registered in the image' )
 ]

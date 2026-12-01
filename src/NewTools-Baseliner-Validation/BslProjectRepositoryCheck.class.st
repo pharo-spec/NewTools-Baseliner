@@ -16,9 +16,9 @@ spec baseline: 'Microdown' with: [ spec repository: 'github://pillar-markup/Micr
 ```
 
 I report:
-- `The project 'Bloc' follows the branch 'master' of github://pharo-graphics/Bloc:master/src: pin a version, for example a tag such as v1.2.0`
-- `The project 'Toplo' follows the versions v1.x.x of github://pharo-graphics/Toplo:v1.x.x/src: each load can take a newer one; pin a version, for example a tag such as v1.2.0`
-- `The project 'Clap' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example a tag such as v1.2.0`
+- `The project 'Bloc' follows the branch 'master' of github://pharo-graphics/Bloc:master/src: pin a version, for example v1.2.0`
+- `The project 'Toplo' follows the versions v1.x.x of github://pharo-graphics/Toplo:v1.x.x/src: each load can take a newer one; pin a version, for example v1.2.0`
+- `The project 'Clap' is loaded from github://pharo-contributions/clap-st/src, which names no version: pin one, for example v1.2.0`
 - `The project 'Roassal' has no repository: Metacello loads it only if it is already registered in the image`
 
 `Microdown` is pinned to a tag: nothing is reported for it.
@@ -110,17 +110,17 @@ BslProjectRepositoryCheck >> unpinnedTextFor: aVersionOrNil of: aString in: aDes
 	"Why the project aString loaded from aDescription is not pinned, or nil when it is"
 
 	aVersionOrNil ifNil: [
-		^ 'The project ''{1}'' is loaded from {2}, which names no version: pin one, for example a tag such as v1.2.0' format: {
+		^ 'The project ''{1}'' is loaded from {2}, which names no version: pin one, for example v1.2.0' format: {
 			  aString.
 			  aDescription } ].
 	(self isPinned: aVersionOrNil) ifTrue: [ ^ nil ].
 	(self isRange: aVersionOrNil) ifTrue: [
-		^ 'The project ''{1}'' follows the versions {2} of {3}: each load can take a newer one; pin a version, for example a tag such as v1.2.0'
+		^ 'The project ''{1}'' follows the versions {2} of {3}: each load can take a newer one; pin a version, for example v1.2.0'
 			  format: {
 				  aString.
 				  aVersionOrNil.
 				  aDescription } ].
-	^ 'The project ''{1}'' follows the branch ''{2}'' of {3}: pin a version, for example a tag such as v1.2.0' format: {
+	^ 'The project ''{1}'' follows the branch ''{2}'' of {3}: pin a version, for example v1.2.0' format: {
 		  aString.
 		  aVersionOrNil.
 		  aDescription }

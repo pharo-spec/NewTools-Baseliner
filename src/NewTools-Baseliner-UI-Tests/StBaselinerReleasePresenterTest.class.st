@@ -46,7 +46,7 @@ StBaselinerReleasePresenterTest >> testAFlaggedProjectOffersTheActionsOfItsFindi
 	self useTreeWithAProjectOnABranch.
 	self
 		assert: (self findingActionNamesOf: 'Zork')
-		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' )
+		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent version...' )
 ]
 
 { #category : 'tests - findings' }
@@ -281,7 +281,7 @@ StBaselinerReleasePresenterTest >> testTheActionsOfSeveralFindingsOfAProjectAreL
 	self
 		assert: (self findingActionNamesOf: 'Zork')
 		equals:
-		#( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' 'Remove the source folder ''src'' from the repository of ''Zork''' )
+		#( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent version...' 'Remove the source folder ''src'' from the repository of ''Zork''' )
 ]
 
 { #category : 'tests' }
@@ -330,7 +330,7 @@ StBaselinerReleasePresenterTest >> testTheMenuOfAFlaggedProjectListsTheActionsOf
 	presenter projectTree selectItem: (tree nodeNamed: 'Zork').
 	self
 		assert: (presenter projectMenu menuGroups last menuItems collect: [ :each | each name ] as: Array)
-		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent tag...' )
+		equals: #( 'Update the clone of github://pharo-contributions/Zork' 'Pin Zork to a recent version...' )
 ]
 
 { #category : 'tests - baselines' }
