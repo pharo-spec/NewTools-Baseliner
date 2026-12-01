@@ -26,11 +26,9 @@ BslBaselineDocumentTest >> namesOf: aCollectionOfSpecs [
 BslBaselineDocumentTest >> testABaselineAskingWhereItIsLoadedFromCanBeRead [
 
 	| document |
-	document := self documentOnFileWithBaseline:
+	document := self documentWithBaseline:
 		            'spec baseline: ''Sibling'' with: [ spec repository: (self packageRepositoryURLForSpec: spec) ]'.
-	self
-		assert: (document currentVersion packageNamed: 'Sibling') referencedSpec repositoryDescriptions asArray
-		equals: #( 'tonel:///repo/src' )
+	self assert: (document currentVersion packageNamed: 'Sibling') isNotNil
 ]
 
 { #category : 'tests' }
@@ -42,14 +40,6 @@ BslBaselineDocumentTest >> testABaselineAskingWhereItIsLoadedFromWithoutReposito
 	self
 		assert: (document currentVersion packageNamed: 'Sibling') referencedSpec repositoryDescriptions asArray
 		equals: #( 'github://o/p:v1.0.0/src' )
-]
-
-{ #category : 'tests' }
-BslBaselineDocumentTest >> testABaselineFileKnowsItsRepository [
-
-	| document |
-	document := self documentOnFileWithBaseline: 'spec package: ''A'''.
-	self assert: document origin repositoryDescription equals: 'tonel:///repo/src'
 ]
 
 { #category : 'tests' }
@@ -115,17 +105,6 @@ BslBaselineDocumentTest >> testOnClass [
 	self assert: document origin baselineClass identicalTo: BaselineOfMetacello.
 	self deny: document baselineClass identicalTo: BaselineOfMetacello.
 	self assert: (self namesOf: document currentVersion groups) asSet equals: #( 'Core' 'Tests' 'default' ) asSet
-]
-
-{ #category : 'tests - reading' }
-BslBaselineDocumentTest >> testOriginOfTonelFile [
-
-	| file document |
-	file := FileSystem memory root / 'BaselineOfBslFixture.class.st'.
-	file writeStreamDo: [ :stream | stream nextPutAll: self fixtureTonel ].
-	document := BslBaselineDocument onTonelFile: file.
-	self assert: document baselineClassName equals: #BaselineOfBslFixture.
-	self assert: document origin file equals: file
 ]
 
 { #category : 'tests - reading' }

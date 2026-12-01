@@ -32,7 +32,7 @@ BslMissingPackageCheckTest >> testABaselineWithoutLoadedPackageStillReportsThePa
 
 	self
 		assert:
-			((self reportOf: (self documentOnFileWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets''' packages: #( 'Core' )))
+			((self reportOf: (self documentWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets''' repositoryPackages: #( 'Core' )))
 				 findings collect: [ :each | each kind -> each subject ] as: Array)
 		equals: {
 			(#unloadedPackage -> 'BaselineOfProbe').
@@ -48,8 +48,8 @@ BslMissingPackageCheckTest >> testAPackageMissingFromTheRepositoryIsAnError [
 		            findingsOfKind: #missingPackage
 		            in:
 		            (self
-			             documentOnFileWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets'''
-			             packages: #( 'Core' 'Core-Tests' )).
+			             documentWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets'''
+			             repositoryPackages: #( 'Core' 'Core-Tests' )).
 	self assert: findings size equals: 1.
 	self assert: findings first isError.
 	self assert: findings first subject equals: 'Core-Tets'.
@@ -61,7 +61,7 @@ BslMissingPackageCheckTest >> testAPackageMissingFromTheRepositoryOffersToRemove
 
 	| finding |
 	finding := ((self reportOf:
-		             (self documentOnFileWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets''' packages: #( 'Core' )))
+		             (self documentWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tets''' repositoryPackages: #( 'Core' )))
 		            findingsOfKind: #missingPackage) first.
 	self assert: (self fixesOf: finding) equals: #( 'Remove the package ''Core-Tets'' and its uses' )
 ]
@@ -97,8 +97,8 @@ BslMissingPackageCheckTest >> testAPackageOfTheRepositoryNotLoadedIsAnInfo [
 		            findingsOfKind: #unloadedPackage
 		            in:
 		            (self
-			             documentOnFileWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tests'''
-			             packages: #( 'Core' 'Core-Tests' )).
+			             documentWithBaseline: 'spec package: ''Core''. spec package: ''Core-Tests'''
+			             repositoryPackages: #( 'Core' 'Core-Tests' )).
 	self assert: findings size equals: 1.
 	self assert: findings first isInfo.
 	self assert: findings first subject equals: 'Core-Tests'.

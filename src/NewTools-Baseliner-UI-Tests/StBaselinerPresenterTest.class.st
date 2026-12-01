@@ -418,7 +418,7 @@ StBaselinerPresenterTest >> testApplyingATransformationUpdatesTheTreeAndTheFindi
 StBaselinerPresenterTest >> testCancellingTheSaveBeforeReleasingReleasesNothing [
 
 	| release |
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self changeClap.
 	presenter repositoryAccess: BslRecordedRepositoryAccess new.
 	release := nil.
@@ -616,7 +616,7 @@ StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
 StBaselinerPresenterTest >> testReleasingUnsavedChangesAsksWhetherToSaveThem [
 
 	| asked |
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self changeClap.
 	presenter repositoryAccess: BslRecordedRepositoryAccess new.
 	asked := false.
@@ -632,7 +632,7 @@ StBaselinerPresenterTest >> testReleasingUnsavedChangesAsksWhetherToSaveThem [
 StBaselinerPresenterTest >> testReleasingWithoutSavingReleasesTheBaselineAsSaved [
 
 	| release |
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self changeClap.
 	release := self releaseAnswering: false.
 	self assert: presenter model hasUnsavedChanges.
@@ -658,7 +658,7 @@ StBaselinerPresenterTest >> testReleasingWithoutUnsavedChangesAsksNothing [
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Extra').
 	self assert: (self saveAndCancel descriptionLabel label includesSubstring: '1 error')
 ]
@@ -666,7 +666,7 @@ StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingABaselineWithoutErrorsDoesNotWarn [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	self deny: (self saveAndCancel descriptionLabel label includesSubstring: 'error')
 ]
@@ -675,7 +675,7 @@ StBaselinerPresenterTest >> testSavingABaselineWithoutErrorsDoesNotWarn [
 StBaselinerPresenterTest >> testSavingBeforeReleasingSavesTheChanges [
 
 	| release |
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self changeClap.
 	release := self releaseAnswering: true.
 	self deny: presenter model hasUnsavedChanges.
@@ -685,7 +685,7 @@ StBaselinerPresenterTest >> testSavingBeforeReleasingSavesTheChanges [
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter saveDocument ].
 	self assert: presenter model hasUnsavedChanges.
@@ -695,7 +695,7 @@ StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
 { #category : 'tests - unsaved changes' }
 StBaselinerPresenterTest >> testSavingRemovesTheMarks [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self changeClap.
 	SpWindowSimulateOpenModal
 		value: [ :dialog |
@@ -710,7 +710,7 @@ StBaselinerPresenterTest >> testSavingRemovesTheMarks [
 StBaselinerPresenterTest >> testSavingShowsTheChangesToSave [
 
 	| preview |
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	preview := self saveAndCancel.
 	self assert: preview diff rightText equals: (presenter model sourceOf: #baseline:).
@@ -720,11 +720,11 @@ StBaselinerPresenterTest >> testSavingShowsTheChangesToSave [
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	SpWindowSimulateOpenModal value: [ :dialog | dialog beOk ] during: [ presenter saveDocument ].
 	self deny: presenter model hasUnsavedChanges.
-	self assert: (presenter model origin file contents includesSubstring: 'spec package: ''Model''').
+	self assert: ((presenter model origin baselineClass >> #baseline:) sourceCode includesSubstring: 'spec package: ''Model''').
 	self deny: presenter saveButton isEnabled.
 	self deny: presenter undoButton isEnabled
 ]
@@ -1170,7 +1170,7 @@ StBaselinerPresenterTest >> testTheSaveButtonIsDisabledForADocumentGivenAsText [
 { #category : 'tests - saving' }
 StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges [
 
-	self useDocumentOnFile.
+	self useDocumentOnClass.
 	self deny: presenter saveButton isEnabled.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
 	self assert: presenter saveButton isEnabled.
@@ -1427,10 +1427,10 @@ StBaselinerPresenterTest >> useBaselineWithAnUnpinnedClap [
 ]
 
 { #category : 'helpers' }
-StBaselinerPresenterTest >> useDocumentOnFile [
-	"Look at a document on a Tonel file, which can be saved, instead of one given as text"
+StBaselinerPresenterTest >> useDocumentOnClass [
+	"Look at a document on a baseline class, which can be saved, instead of one given as text"
 
-	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnFileWithBaseline: self declarations)
+	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentOnClassWithBaseline: self declarations)
 ]
 
 { #category : 'helpers' }

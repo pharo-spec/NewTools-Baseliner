@@ -44,36 +44,29 @@ BslBaselineTestCase >> baselineMethodWith: aString [
 	spec for: #common do: [ {1} ]' format: { aString }
 ]
 
-{ #category : 'helpers' }
-BslBaselineTestCase >> documentOnFileWithBaseline: aString [
-	"A document read from the Tonel file of a baseline declaring aString for #common, in the src directory of a repository of a memory file system"
-
-	^ self documentOnFileWithBaseline: aString packages: #(  )
-]
-
 { #category : 'fixtures' }
-BslBaselineTestCase >> documentOnFileWithBaseline: aString packages: aCollectionOfNames [
-	"A document read from the Tonel file of a baseline declaring aString for #common, in the src directory of a repository of a memory file system that also has the Tonel packages aCollectionOfNames"
+BslBaselineTestCase >> documentOnClassWithBaseline: aString [
+	"A document on a class BaselineOfProbe declaring aString for #common, built in a private environment: it can be saved, and leaves no trace in the image"
 
-	| source file |
-	source := FileSystem memory / 'repo' / 'src'.
-	aCollectionOfNames do: [ :each |
-		(source / each) ensureCreateDirectory.
-		source / each / 'package.st' writeStreamDo: [ :stream |
-			stream
-				nextPutAll: 'Package { #name : ';
-				print: each;
-				nextPutAll: ' }' ] ].
-	file := source / 'BaselineOfProbe' / 'BaselineOfProbe.class.st'.
-	file parent ensureCreateDirectory.
-	file writeStreamDo: [ :stream | stream nextPutAll: (self tonelWithMethods: { (self baselineMethodWith: aString) }) ].
-	^ BslBaselineDocument onTonelFile: file
+	| environment |
+	environment := self newBaselineEnvironment.
+	self baseline: 'Probe' declaring: aString in: environment.
+	^ BslBaselineDocument onClass: (environment at: #BaselineOfProbe)
 ]
 
 { #category : 'fixtures' }
 BslBaselineTestCase >> documentWithBaseline: aString [
 
 	^ self documentWithMethods: { (self baselineMethodWith: aString) }
+]
+
+{ #category : 'fixtures' }
+BslBaselineTestCase >> documentWithBaseline: aString repositoryPackages: aCollectionOfNames [
+	"A document on BaselineOfProbe declaring aString for #common, said to be in a repository holding its own package and the packages aCollectionOfNames"
+
+	^ BslBaselineDocument
+		  onDefinitions: (BslBaselineDocument definitionsFromTonel: (self tonelWithMethods: { (self baselineMethodWith: aString) }))
+		  origin: (BslOrigin repositoryPackageNames: aCollectionOfNames , #( 'BaselineOfProbe' ))
 ]
 
 { #category : 'fixtures' }

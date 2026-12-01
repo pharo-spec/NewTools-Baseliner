@@ -36,74 +36,26 @@ BslDocumentSavingTest >> classWithFixture [
 	^ class
 ]
 
-{ #category : 'helpers' }
-BslDocumentSavingTest >> fileWithFixture [
-	"A Tonel file in a memory file system, with LF line endings as Tonel writes them: the fixture baseline, its class comment and two methods"
-
-	| file |
-	file := FileSystem memory / 'src' / 'BaselineOfBslFixture' / 'BaselineOfBslFixture.class.st'.
-	file parent ensureCreateDirectory.
-	file writeStreamDo: [ :stream | stream nextPutAll: self fixtureFileContents ].
-	^ file
-]
-
-{ #category : 'helpers' }
-BslDocumentSavingTest >> fixtureFileContents [
-
-	^ ('"
-I am a fixture.
-"
-' , self fixtureTonel) withLineEndings: String lf
-]
-
-{ #category : 'helpers' }
-BslDocumentSavingTest >> fixtureFileContentsWithModel [
-	"The fixture file once the package Fixture-Model is added: only the end of the common block changes"
-
-	^ self fixtureFileContents
-		  copyReplaceAll: '''default'' with: #( ''Core'' ''Fixture-UI'' ) ].'
-		  with: '''default'' with: #( ''Core'' ''Fixture-UI'' ).' , String lf , '		spec package: ''Fixture-Model'' ].'
-]
-
-{ #category : 'helpers' }
-BslDocumentSavingTest >> rewrite: aFile with: aString [
-	"Change aFile behind the back of a document"
-
-	aFile ensureDelete.
-	aFile writeStreamDo: [ :stream | stream nextPutAll: aString ]
-]
-
 { #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testANewDocumentHasNoChangedElements [
 
-	self assert: (BslBaselineDocument onTonelFile: self fileWithFixture) changedElementNames isEmpty
+	self assert: (BslBaselineDocument onClass: self classWithFixture) changedElementNames isEmpty
 ]
 
 { #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testANewDocumentHasNoUnsavedChanges [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self deny: document hasUnsavedChanges.
 	self assert: document unsavedChanges isEmpty
-]
-
-{ #category : 'tests - saving' }
-BslDocumentSavingTest >> testASavedFileReadsAsTheDocument [
-
-	| file document |
-	file := self fileWithFixture.
-	document := BslBaselineDocument onTonelFile: file.
-	self addModelTo: document.
-	document save.
-	self assert: ((BslBaselineDocument onTonelFile: file) sourceOf: #baseline:) lines equals: (document sourceOf: #baseline:) lines
 ]
 
 { #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testAnAddedElementIsChanged [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self addModelTo: document.
 	self assert: document changedElementNames asSet equals: #( 'Fixture-Model' ) asSet
 ]
@@ -133,17 +85,6 @@ BslDocumentSavingTest >> testSavingADocumentGivenAsTextRaisesError [
 	self should: [ document save ] raise: BslCannotSave
 ]
 
-{ #category : 'tests - saving errors' }
-BslDocumentSavingTest >> testSavingAFileChangedSinceReadingRaisesError [
-
-	| file document |
-	file := self fileWithFixture.
-	document := BslBaselineDocument onTonelFile: file.
-	self addModelTo: document.
-	self rewrite: file with: (self fixtureFileContents copyReplaceAll: 'Fixture-Tests' with: 'Fixture-Specs').
-	self should: [ document save ] raise: BslCannotSave
-]
-
 { #category : 'tests - saving' }
 BslDocumentSavingTest >> testSavingCompilesTheChangedMethodsIntoTheClass [
 
@@ -160,7 +101,7 @@ BslDocumentSavingTest >> testSavingCompilesTheChangedMethodsIntoTheClass [
 BslDocumentSavingTest >> testSavingEndsTheHistory [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self addModelTo: document.
 	document save.
 	self deny: document canUndo.
@@ -171,7 +112,7 @@ BslDocumentSavingTest >> testSavingEndsTheHistory [
 BslDocumentSavingTest >> testSavingLeavesNoChangedElements [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self addModelTo: document.
 	document save.
 	self assert: document changedElementNames isEmpty
@@ -189,28 +130,6 @@ BslDocumentSavingTest >> testSavingLeavesTheOtherMethodsOfTheClass [
 	self assert: class >> #declareProjectsIn: identicalTo: method
 ]
 
-{ #category : 'tests - saving' }
-BslDocumentSavingTest >> testSavingRewritesOnlyTheChangedMethodsOfTheFile [
-
-	| file document |
-	file := self fileWithFixture.
-	document := BslBaselineDocument onTonelFile: file.
-	self addModelTo: document.
-	document save.
-	self assert: file contents equals: self fixtureFileContentsWithModel
-]
-
-{ #category : 'tests - saving' }
-BslDocumentSavingTest >> testSavingWithoutChangesWritesNothing [
-
-	| file document |
-	file := self fileWithFixture.
-	document := BslBaselineDocument onTonelFile: file.
-	self rewrite: file with: 'changed elsewhere'.
-	document save.
-	self assert: file contents equals: 'changed elsewhere'
-]
-
 { #category : 'tests - unsaved changes' }
 BslDocumentSavingTest >> testTheChangedElementsAreThoseWhoseDeclarationChanged [
 
@@ -226,7 +145,7 @@ BslDocumentSavingTest >> testTheChangedElementsAreThoseWhoseDeclarationChanged [
 BslDocumentSavingTest >> testTheSavedDocumentHasTheSourcesLastSaved [
 
 	| document original saved |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	original := document sourceOf: #baseline:.
 	self addModelTo: document.
 	saved := document savedDocument.
@@ -239,7 +158,7 @@ BslDocumentSavingTest >> testTheSavedDocumentHasTheSourcesLastSaved [
 BslDocumentSavingTest >> testTheUnsavedChangesGoFromTheReadSourceToTheCurrentOne [
 
 	| document original change |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	original := document sourceOf: #baseline:.
 	self addModelTo: document.
 	document apply: (BslAddPackage name: 'Fixture-Extra').
@@ -255,7 +174,7 @@ BslDocumentSavingTest >> testTheUnsavedChangesGoFromTheReadSourceToTheCurrentOne
 BslDocumentSavingTest >> testUndoingEveryChangeLeavesNoChangedElements [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self addModelTo: document.
 	document undo.
 	self assert: document changedElementNames isEmpty
@@ -265,7 +184,7 @@ BslDocumentSavingTest >> testUndoingEveryChangeLeavesNoChangedElements [
 BslDocumentSavingTest >> testUndoingEverythingLeavesNoUnsavedChanges [
 
 	| document |
-	document := BslBaselineDocument onTonelFile: self fileWithFixture.
+	document := BslBaselineDocument onClass: self classWithFixture.
 	self addModelTo: document.
 	document undo.
 	self deny: document hasUnsavedChanges

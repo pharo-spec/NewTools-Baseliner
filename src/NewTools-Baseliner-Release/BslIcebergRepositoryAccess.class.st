@@ -11,7 +11,7 @@ BslIcebergRepositoryAccess exampleNewToolsBaseliner
 
 - I find the clone of a project URL as Metacello's integration of Iceberg does (`IceProviderRepositoryType>>guessRegisteredRepository`): the valid repository named as the project. A clone found by Metacello is the one I answer about, and `clone:` goes through the same integration (`IceMetacelloRepositoryType>>mcRepository`), so the clone is made and registered as Metacello makes it.
 - `repositories:` replaces Iceberg's registry by other repositories, so that I can answer about repositories that are not registered, without changing the registry.
-- A release writes the baseline in its Tonel file, in the working tree of the clone, and commits that file alone, with libgit (`IceRepository>>commitIndexWithMessage:andParents:`), not through the working copy of the image: it works the same whether the baseline is loaded in the image or not, and commits nothing else. When the image works on the head, its working copy then moves to the new commit and a baseline loaded is loaded again from it, so that Iceberg shows nothing to commit.
+- A release works on the baselines loaded in the image only (`baselineDocumentNamed:of:`, looked up in `baselineEnvironment`): it compiles the new pins into the `BaselineOf` class, then commits the package of that class alone through the working copy of its Iceberg repository (`commit:baselineNamed:message:`), leaving the other changes of the image uncommitted.
 - `pushTag:of:` pushes the one tag: pushing a branch with Iceberg pushes every local tag.
 - Changes not committed are those of the code loaded in the image (`IceRepository>>isModified`): it is what a commit made from the image would contain.
 
@@ -31,7 +31,8 @@ Class {
 	#instVars : [
 		'repositories',
 		'gitHub',
-		'credentialsAccepted'
+		'credentialsAccepted',
+		'baselineEnvironment'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -60,20 +61,25 @@ BslIcebergRepositoryAccess class >> exampleNewToolsBaseliner [
 
 { #category : 'writing' }
 BslIcebergRepositoryAccess >> baselineDocumentNamed: aProjectName of: aProjectUrl [
-	"The Tonel file of the baseline in the working tree of the clone, saved there and committed from there (commit:baselineNamed:message:), whether the baseline is loaded in the image or not"
+	"The baseline of the project as loaded in the image, saved into its class and committed from there (commit:baselineNamed:message:); nil when the image does not have it"
 
-	| file |
-	file := self baselineFileNamed: aProjectName in: (self repositoryAt: aProjectUrl).
-	file exists ifFalse: [ ^ nil ].
-	^ BslBaselineDocument onTonelFile: file
+	^ self baselineEnvironment
+		  at: ('BaselineOf' , aProjectName) asSymbol
+		  ifPresent: [ :aClass | BslBaselineDocument onClass: aClass ]
+		  ifAbsent: [ nil ]
 ]
 
-{ #category : 'private - writing' }
-BslIcebergRepositoryAccess >> baselineFileNamed: aProjectName in: anIceRepository [
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> baselineEnvironment [
+	"Where the BaselineOf classes are looked up: the image unless tests give a private environment"
 
-	| className |
-	className := 'BaselineOf' , aProjectName.
-	^ (anIceRepository location resolvePath: anIceRepository subdirectoryPath) / className / (className , '.class.st')
+	^ baselineEnvironment ifNil: [ self class environment ]
+]
+
+{ #category : 'accessing' }
+BslIcebergRepositoryAccess >> baselineEnvironment: anEnvironment [
+
+	baselineEnvironment := anEnvironment
 ]
 
 { #category : 'private' }
@@ -123,21 +129,17 @@ BslIcebergRepositoryAccess >> clone: aProjectUrl [
 
 { #category : 'writing' }
 BslIcebergRepositoryAccess >> commit: aProjectUrl baselineNamed: aProjectName message: aString [
-	"Commit the Tonel file of the baseline as it is on disk, alone. When the image works on the head, its working copy moves to the new commit, and a baseline loaded is loaded again from it, so that Iceberg shows nothing to commit"
+	"Commit the package of the baseline as it is in the image, alone: the other changes of the image stay uncommitted. Its clone must have a branch checked out"
 
-	| iceRepository file previousHead newCommit |
+	| iceRepository diff packageName packageNode |
 	iceRepository := self repositoryAt: aProjectUrl.
-	file := self baselineFileNamed: aProjectName in: iceRepository.
-	file exists ifFalse: [ self error: ('{1} is not found' format: { file fullName }) ].
 	iceRepository head validateIsBranch.
-	previousHead := iceRepository headCommit.
-	iceRepository addFileToIndex: (file relativeTo: iceRepository location) pathString.
-	newCommit := iceRepository commitIndexWithMessage: aString andParents: { previousHead }.
-	self
-		workingCopyOf: iceRepository
-		moves: previousHead
-		to: newCommit
-		reloading: 'BaselineOf' , aProjectName
+	diff := iceRepository workingCopyDiff.
+	packageName := 'BaselineOf{1}' format: { aProjectName }.
+	packageNode := diff tree children
+		               detect: [ :each | each key = packageName ]
+		               ifNone: [ ^ self error: ('{1} has no change to commit' format: { packageName }) ].
+	iceRepository workingCopy commitChanges: (diff copyWithOnly: (self nodesUnder: packageNode)) withMessage: aString
 ]
 
 { #category : 'accessing' }
@@ -223,6 +225,13 @@ BslIcebergRepositoryAccess >> isBehind: aProjectUrl [
 BslIcebergRepositoryAccess >> isCloned: aProjectUrl [
 
 	^ (self repositoryAt: aProjectUrl ifAbsent: [ nil ]) isNotNil
+]
+
+{ #category : 'private - writing' }
+BslIcebergRepositoryAccess >> nodesUnder: anIceNode [
+	"anIceNode and the nodes below it, at any depth"
+
+	^ { anIceNode } , (anIceNode children flatCollect: [ :each | self nodesUnder: each ])
 ]
 
 { #category : 'accessing' }
@@ -347,15 +356,4 @@ BslIcebergRepositoryAccess >> tagNamed: aTagName in: aRepository of: aProjectUrl
 BslIcebergRepositoryAccess >> tagsOf: aProjectUrl [
 
 	^ (self repositoryAt: aProjectUrl) tags
-]
-
-{ #category : 'private - writing' }
-BslIcebergRepositoryAccess >> workingCopyOf: anIceRepository moves: aCommit to: aNewCommit reloading: aPackageName [
-
-	| workingCopy |
-	workingCopy := anIceRepository workingCopy.
-	workingCopy referenceCommit = aCommit ifFalse: [ ^ self ].
-	workingCopy adoptCommit: aNewCommit.
-	((workingCopy includesPackageNamed: aPackageName) and: [ (workingCopy packageNamed: aPackageName) isLoaded ]) ifTrue: [
-		workingCopy loadPackageNamed: aPackageName fromCommit: aNewCommit ]
 ]

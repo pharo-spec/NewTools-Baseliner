@@ -165,17 +165,32 @@ BslIcebergRepositoryAccessTest >> testBaselineCheckedOut [
 ]
 
 { #category : 'tests - writing' }
-BslIcebergRepositoryAccessTest >> testBaselineDocumentIsTheTonelFileOfTheClone [
+BslIcebergRepositoryAccessTest >> testBaselineDocumentIsTheBaselineClassOfTheImage [
 
-	| document |
-	self commitClapBaselineDeclaring: '' message: 'Add the baseline'.
-	document := access baselineDocumentNamed: 'Clap' of: self clap.
-	self assert: document origin file equals: repository location / 'src' / 'BaselineOfClap' / 'BaselineOfClap.class.st'
+	| environment baselineClass |
+	environment := SystemEnvironment new.
+	environment codeChangeAnnouncer: Announcer new.
+	environment
+		at: #BaselineOf put: BaselineOf;
+		at: #FixedLayout put: FixedLayout.
+	baselineClass := (BaselineOf << #BaselineOfClap)
+		                 environment: environment;
+		                 build.
+	baselineClass
+		compile: (BslBaselineDocument baselineMethodDeclaring: '')
+		classified: #baselines
+		withStamp: nil
+		notifying: nil
+		logSource: false.
+	environment at: #BaselineOfClap put: baselineClass.
+	access baselineEnvironment: environment.
+	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) origin baselineClass identicalTo: baselineClass
 ]
 
 { #category : 'tests - writing' }
 BslIcebergRepositoryAccessTest >> testBaselineDocumentOfAProjectWithoutBaselineIsNil [
 
+	access baselineEnvironment: SystemEnvironment new.
 	self assert: (access baselineDocumentNamed: 'Clap' of: self clap) isNil
 ]
 
@@ -197,24 +212,6 @@ BslIcebergRepositoryAccessTest >> testBranchOfDetachedHead [
 
 	(repository tagNamed: 'v1.0.0') commit checkoutWithStrategy: IceCheckoutDoNotLoadPackages new.
 	self assert: (access branchOf: self clap) isNil
-]
-
-{ #category : 'tests - writing' }
-BslIcebergRepositoryAccessTest >> testCommitCommitsTheSavedBaseline [
-
-	| document |
-	self
-		commitClapBaselineDeclaring:
-		'spec baseline: ''Commander'' with: [ spec repository: ''github://pharo-contributions/Commander:v2.0.0/src'' ]'
-		message: 'Add the baseline'.
-	document := access baselineDocumentNamed: 'Clap' of: self clap.
-	document apply: (BslSetProjectRepository project: 'Commander' repository: 'github://pharo-contributions/Commander:v2.0.1/src').
-	document save.
-	access commit: self clap baselineNamed: 'Clap' message: 'Pin Commander to v2.0.1'.
-	self assert: (access commitsOf: self clap since: 'v1.0.0') first equals: 'Pin Commander to v2.0.1'.
-	self assert:
-		(((access baselineNamed: 'Clap' of: self clap) detect: [ :each | each isMethodDefinition ]) source includesSubstring:
-			 'Commander:v2.0.1')
 ]
 
 { #category : 'tests - writing errors' }

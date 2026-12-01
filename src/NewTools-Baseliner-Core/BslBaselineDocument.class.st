@@ -13,12 +13,12 @@ BslBaselineDocument exampleMetacelloCurrentVersion
 ## Design Rationale
 
 - I keep the definitions, not a version spec: a version spec is resolved for one platform and loses the other `for:do:` blocks, the helper methods, the comments and the layout of the source. Edits are made on the source; the version spec is computed again when needed.
-- A baseline read from a file or from the image goes through the same path (Monticello definitions, then the sandbox), so both are checked the same way and neither is installed.
+- A baseline read from the image or given as text goes through the same path (Monticello definitions, then the sandbox), so both are checked the same way and neither is installed. Only a baseline of the image can be saved: text is for examples and tests.
 - `onClass:` reads the definitions of an installed class: the class itself is neither run nor changed.
 
 ## Usage
 
-1. Created by `onClass:` (an installed `BaselineOf`), `onTonelFile:` (a `.class.st` file) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
+1. Created by `onClass:` (an installed `BaselineOf`) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
 2. Asked for its `selectors`, `sourceOf:`, `baselineSelector`, `mentionedAttributes`, `profiles`, and `versionFor:` a profile or `currentVersion`.
 3. Changed by `apply:` a transformation (`BslTransformation`, the fixes of the findings and the actions of the Baseliner), and changed back by `undo`; `appliedTransformations` and `canUndo` tell what can be undone.
 4. `unsavedChanges` answers the `BslMethodChange`s since it was read or last saved, and `save` writes them back to its `origin` (a `BslOrigin`), then empties its history: what is saved is no longer undone.
@@ -137,12 +137,6 @@ BslBaselineDocument class >> onMethods: aCollectionOfSources [
 	"A document on a baseline BaselineOfExample made of the methods of aCollectionOfSources, plain method sources"
 
 	^ self onTonelString: (self tonelNamed: 'BaselineOfExample' withMethods: aCollectionOfSources)
-]
-
-{ #category : 'instance creation' }
-BslBaselineDocument class >> onTonelFile: aFileReference [
-
-	^ self onDefinitions: (self definitionsFromTonel: aFileReference contents) origin: (BslTonelFileOrigin file: aFileReference)
 ]
 
 { #category : 'instance creation' }

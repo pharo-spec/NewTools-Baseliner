@@ -1,7 +1,7 @@
 "
-I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image, or its Tonel file on disk).
+I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the details and the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. The details of the selected element also say which packages and projects require it (directly, or through which others) and which groups load it (`BslRequirementGraph`); in the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows where it names the element (or the next one of its chain), and its context menu is the one it has in the tree. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -12,10 +12,10 @@ StBaselinerPresenter exampleBaseliner
 
 ## Design Rationale
 
-- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and writes them back to the class or the file it came from; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone. Until then, the tree marks the elements changed with * and a color, and the title the baseline with *: the changes stay in the window until saved. A release reads the baseline as saved, so ""Release..."" asks first whether to save them.
+- I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied, and ""Undo"" takes it back. ""Save"" shows the diff of every method changed since the document was read or saved, and compiles them into the baseline class; a baseline with errors is saved only after a warning (""Save anyway""). Once saved, the changes can no longer be undone. Until then, the tree marks the elements changed with * and a color, and the title the baseline with *: the changes stay in the window until saved. A release reads the baseline as saved, so ""Release..."" asks first whether to save them.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
 - The baseline is validated under all the profiles at once, but only the findings concerning the profile shown in the tree are listed (their Profiles column says which other profiles they concern); choosing another profile lists its findings without validating again.
-- The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element; it is absent for a baseline read from a file and not loaded. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags. The menu of a missing doit also defines the method: the system browser opens on the baseline class of the image, on a new method with the selector and its arguments, not compiled (`openMethodTemplate:in:`).
+- The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags. The menu of a missing doit also defines the method: the system browser opens on the baseline class of the image, on a new method with the selector and its arguments, not compiled (`openMethodTemplate:in:`).
 - ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`), in the style `baselinerDependency` (shaded): they cannot be edited here. My colors are styles that `StBaselinerStyleContributor` adds to the Pharo application. They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children; `[not loaded]` is shown even without Dependents, since such a project has no ""Edit baseline"" either. These projects belong to other baselines: they are shown and browsed, never changed.
 - Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
 
@@ -803,8 +803,7 @@ StBaselinerPresenter >> initializeToolbar [
 	saveButton := self newToolbarButton
 		              label: 'Save';
 		              icon: (self iconNamed: #smallSave);
-		              help:
-			              'Write the changes back to the class or the file the baseline was read from. The changed elements are marked with *';
+		              help: 'Compile the changes into the baseline class. The changed elements are marked with *';
 		              action: [ self saveDocument ];
 		              disable;
 		              yourself.
@@ -821,12 +820,6 @@ StBaselinerPresenter >> initializeToolbar [
 			            icon: (self iconNamed: #open);
 			            help: 'Open a baseline of the image (a BaselineOf class)';
 			            action: [ self openFromImage ];
-			            yourself);
-		           add: (self newToolbarButton
-			            label: 'From file...';
-			            icon: (self iconNamed: #folder);
-			            help: 'Open the Tonel file of a baseline (BaselineOfFoo.class.st), for a baseline that is not in the image';
-			            action: [ self openFromFile ];
 			            yourself);
 		           add: (self newToolbarButton
 			            label: 'Validate';
@@ -1059,29 +1052,6 @@ StBaselinerPresenter >> nodeOf: anItem [
 	(self isDependency: anItem) ifTrue: [ ^ anItem ].
 	(self showsDependents and: [ anItem isString not and: [ anItem isProjectReferenceSpec ] ]) ifFalse: [ ^ nil ].
 	^ self dependencyNodeOf: anItem
-]
-
-{ #category : 'actions' }
-StBaselinerPresenter >> openFileReference: aFileReference [
-
-	[ self model: (BslBaselineDocument onTonelFile: aFileReference) ]
-		on: BslInvalidBaseline
-		do: [ :error | self inform: error messageText ]
-]
-
-{ #category : 'actions' }
-StBaselinerPresenter >> openFromFile [
-	"Ask for the Tonel file of a baseline and show it"
-
-	| selection |
-	selection := StOpenFilePresenter new
-		             title: 'Open the Tonel file of a baseline';
-		             extensions: #( 'st' ) named: 'Tonel files';
-		             openModal.
-	selection ifNil: [ ^ self ].
-	self openFileReference: (selection isCollection
-		 ifTrue: [ selection first ]
-		 ifFalse: [ selection ])
 ]
 
 { #category : 'actions' }

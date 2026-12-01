@@ -25,15 +25,15 @@ BslUndeclaredPackageCheckTest >> testADocumentWithoutRepositoryIsNotChecked [
 BslUndeclaredPackageCheckTest >> testAPackageDeclaredForAnotherPlatformIsFine [
 
 	self assert: (self findingsOfKind: #undeclaredPackage in: (self
-		  documentOnFileWithBaseline: 'spec package: ''Core''. spec for: #gemstone do: [ spec package: ''Core-GemStone'' ]'
-		  packages: #( 'Core' 'Core-GemStone' ))) isEmpty
+		  documentWithBaseline: 'spec package: ''Core''. spec for: #gemstone do: [ spec package: ''Core-GemStone'' ]'
+		  repositoryPackages: #( 'Core' 'Core-GemStone' ))) isEmpty
 ]
 
 { #category : 'tests' }
 BslUndeclaredPackageCheckTest >> testAPackageOfTheRepositoryNoProfileDeclaresIsAWarning [
 
 	| document findings |
-	document := self documentOnFileWithBaseline: 'spec package: ''Core''' packages: #( 'Core' 'Core-Experiments' ).
+	document := self documentWithBaseline: 'spec package: ''Core''' repositoryPackages: #( 'Core' 'Core-Experiments' ).
 	findings := self findingsOfKind: #undeclaredPackage in: document.
 	self assert: findings size equals: 1.
 	self assert: findings first isWarning.
@@ -50,7 +50,7 @@ BslUndeclaredPackageCheckTest >> testARepositoryWithSeveralBaselinesIsNotChecked
 
 	self assert: (self
 		 findingsOfKind: #undeclaredPackage
-		 in: (self documentOnFileWithBaseline: 'spec package: ''Core''' packages: #( 'Core' 'BaselineOfOther' 'Other' ))) isEmpty
+		 in: (self documentWithBaseline: 'spec package: ''Core''' repositoryPackages: #( 'Core' 'BaselineOfOther' 'Other' ))) isEmpty
 ]
 
 { #category : 'tests - fixes' }
@@ -59,7 +59,7 @@ BslUndeclaredPackageCheckTest >> testAnUndeclaredPackageOffersToDeclareIt [
 	| finding |
 	finding := (self
 		            findingsOfKind: #undeclaredPackage
-		            in: (self documentOnFileWithBaseline: 'spec package: ''Core''' packages: #( 'Core' 'Core-Experiments' ))) first.
+		            in: (self documentWithBaseline: 'spec package: ''Core''' repositoryPackages: #( 'Core' 'Core-Experiments' ))) first.
 	self assert: (self fixesOf: finding) equals: #( 'Add the package ''Core-Experiments''' )
 ]
 
