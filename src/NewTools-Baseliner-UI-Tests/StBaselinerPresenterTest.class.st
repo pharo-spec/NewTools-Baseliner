@@ -501,16 +501,6 @@ StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
 	self assert: (self findingKinds includes: #unloadedPackage)
 ]
 
-{ #category : 'tests - requirers' }
-StBaselinerPresenterTest >> testClickingARequirerSelectsItInTheTree [
-
-	self useGraphGenerators.
-	self selectElement: 'PolyMath'.
-	presenter requirerList clickAtIndex: 1.
-	self assert: presenter selectedElementName equals: 'Generators'.
-	self assert: (presenter sourceCode selectedText beginsWith: 'package: ''Generators''')
-]
-
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
 
@@ -542,6 +532,15 @@ StBaselinerPresenterTest >> testDependentsShowTheProjectsOfTheBaselineOfAProject
 	self useLoadedClapDeclaring: 'spec baseline: ''Zork'' with: [ spec repository: ''github://o/zork:v2.0.0/src'' ]'.
 	presenter dependentsCheckBox state: true.
 	self assert: (self clapChildren collect: [ :each | each name ] as: Array) equals: #( 'Zork' )
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testDoubleClickingARequirerSelectsItInTheTree [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	presenter requirerList doubleClickAtIndex: 1.
+	self assert: presenter selectedElementName equals: 'Generators'
 ]
 
 { #category : 'tests - opening' }
@@ -825,6 +824,20 @@ StBaselinerPresenterTest >> testSelectingAProjectListsThePackagesAndGroupsNeedin
 		equals:
 			#( 'Generators (requires it)' 'Generators-Examples → Generators' 'Generators-Tests → Generators'
 			   'GraphGenerators → Generators' 'full → GraphGenerators → Generators' )
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testSelectingARequirerShowsItsDeclarationAndKeepsTheList [
+
+	| chains |
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	chains := presenter requirerList items.
+	presenter requirerList selectIndex: 1.
+	self assert: presenter requirerList items equals: chains.
+	self assert: presenter requirerList selectedIndex equals: 1.
+	self assert: presenter selectedElementName equals: 'PolyMath'.
+	self assert: (presenter sourceCode selectedText beginsWith: 'package: ''Generators''')
 ]
 
 { #category : 'tests' }
@@ -1312,6 +1325,22 @@ StBaselinerPresenterTest >> testTheTreeExplainsBoldAndItalic [
 
 	self assert: (presenter elementTree help includesSubstring: 'Bold').
 	self assert: (presenter elementTree help includesSubstring: 'Italic')
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheTreeHelpSaysThroughWhatOthersDependOnTheSelection [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self assert: (presenter elementTree help includesSubstring: 'Generators-Tests depends on PolyMath through Generators')
+]
+
+{ #category : 'tests - requirers' }
+StBaselinerPresenterTest >> testTheTreeHelpSaysWhoDependsDirectlyOnTheSelection [
+
+	self useGraphGenerators.
+	self selectElement: 'PolyMath'.
+	self assert: (presenter elementTree help includesSubstring: 'Generators depends directly on PolyMath')
 ]
 
 { #category : 'tests - unsaved changes' }

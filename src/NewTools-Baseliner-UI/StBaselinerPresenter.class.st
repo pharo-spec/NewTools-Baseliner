@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); clicking one selects it in the tree, which shows its declaration, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again, asking first when changes are not saved. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again, asking first when changes are not saved. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -445,6 +445,7 @@ StBaselinerPresenter >> connectElementTree [
 	elementTree whenActivatedDo: [ :selection | self elementActivated: selection selectedItem ].
 	"Workaround for a Spec bug: the Morphic tree (SpMorphicTreeTableAdapter) loses a nested path selected before it is displayed with its roots expanded, and selects a root instead. So the default element is selected again once the tree is displayed"
 	elementTree whenDisplayDo: [ self selectElementNamed: nil ].
+	requirerList whenSelectedItemChangedDo: [ :chain | chain ifNotNil: [ self showDeclarationOf: chain first ] ].
 	requirerList whenActivatedDo: [ :selection | selection selectedItem ifNotNil: [ :chain | self selectElementNamed: chain first ] ]
 ]
 
@@ -665,6 +666,30 @@ StBaselinerPresenter >> elementTreeHelp [
 	^ 'Select an element to see who needs it.
 Bold: names the selected element in its requires: (or in its members, for a group).
 Italic: needs it only through other elements.'
+]
+
+{ #category : 'private' }
+StBaselinerPresenter >> elementTreeHelpOf: someChains [
+	"The tooltip of the tree once an element is selected: one line per element needing it, saying whether it depends on it directly (bold) or through which element (italic)"
+
+	| seen lines |
+	someChains ifEmpty: [ ^ self elementTreeHelp ].
+	seen := Set new.
+	lines := OrderedCollection new.
+	someChains do: [ :chain |
+		(seen includes: chain first) ifFalse: [
+			seen add: chain first.
+			lines add: (chain size = 2
+				 ifTrue: [
+					 '{1} depends directly on {2} (bold)' format: {
+						 chain first.
+						 chain last } ]
+				 ifFalse: [
+					 '{1} depends on {2} through {3} (italic)' format: {
+						 chain first.
+						 chain last.
+						 chain second } ]) ] ].
+	^ String cr join: lines
 ]
 
 { #category : 'private - tree' }
@@ -1044,11 +1069,10 @@ StBaselinerPresenter >> newRequirerList [
 	"The packages and groups needing the element selected in the tree, each with the chain leading to it"
 
 	^ self newList
-		  activateOnSingleClick;
 		  display: [ :chain | self requirerChainText: chain ];
 		  displayIcon: [ :chain | (self elementNamed: chain first) ifNotNil: [ :spec | self iconOf: spec ] ];
 		  help:
-			  'The packages and groups needing the element selected in the tree. Click one to select it in the tree and see its source';
+			  'The packages and groups needing the element selected in the tree. Select one to see its declaration, double-click it to select it in the tree';
 		  contextMenu: [ self requirerMenu ];
 		  yourself
 ]
@@ -1436,6 +1460,14 @@ StBaselinerPresenter >> show: aString in: aTextTool tries: anInteger [
 	anInteger > 0 ifTrue: [ self currentWorld defer: [ self show: aString in: aTextTool tries: anInteger - 1 ] ]
 ]
 
+{ #category : 'private' }
+StBaselinerPresenter >> showDeclarationOf: aName [
+	"Show the first declaration of the element aName in the profile shown, selected in its method"
+
+	(self model declarationsNamed: aName in: self profile) ifNotEmpty: [ :declarations |
+		self showLocation: declarations first location ]
+]
+
 { #category : 'private - showing' }
 StBaselinerPresenter >> showElement: anItem [
 	"Show the declaration of anItem, a spec or a dependency, and the elements needing it; without All, list only its findings"
@@ -1490,11 +1522,15 @@ StBaselinerPresenter >> showProfile: aProfile [
 	self showFindings
 ]
 
-{ #category : 'private - requirers' }
+{ #category : 'private' }
 StBaselinerPresenter >> showRequirersOfSelection [
-	"Draw the rows of the tree again: the elements needing the element selected are in bold when they name it, in italic when they need it through others"
+	"Draw the rows of the tree again: the elements needing the element selected are in bold when they name it, in italic when they need it through others. The tooltip of the tree says which"
 
-	elementTree refresh
+	| help |
+	elementTree refresh.
+	help := self elementTreeHelpOf: self requirerChainsOfSelection.
+	elementTree help: help.
+	elementTree adapter ifNotNil: [ :treeAdapter | treeAdapter setBalloonText: help ]
 ]
 
 { #category : 'private - findings' }
