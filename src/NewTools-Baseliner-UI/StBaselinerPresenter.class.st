@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. ""Vs Image"", above the tree, also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -14,18 +14,18 @@ StBaselinerPresenter exampleBaseliner
 
 - I change the baseline only through transformations (`BslTransformation`): the fixes of a finding (its context menu) and the actions on an element of the tree (its context menu, asking what they need). Each one is previewed (`StBaselinerChangesPresenter`) before it is applied. Applying it writes the methods it changes to the baseline class at once, and ""Undo"" compiles them back: there is no Save, and nothing waits in the window, so a release, a browser or a commit always sees the baseline as shown. When the class was changed elsewhere since it was read, applying or undoing says so and changes nothing: Refresh reads it again. A baseline given as text only keeps its changes in the window.
 - The tree is computed from the version spec of the selected profile, so an element declared only for another platform is shown only under that profile. When Metacello cannot read the baseline under a profile, the tree is empty and the findings say why.
-- The baseline is validated under all the profiles at once, but only the findings concerning the profile shown in the tree are listed (their Profiles column says which other profiles they concern); choosing another profile lists its findings without validating again.
+- The baseline is validated under the profile shown only, again each time another profile is chosen: the code loaded is the one of this image, so only its profile can be compared with the code.
 - The context menu of an element browses the `BaselineOf` class of the image named like the baseline, on the method declaring the element. The context menu of a finding about a project also acts on the clone of its repository: it clones it when this machine has none, otherwise it updates it (fetch) and pins the project to one of its recent tags. The menu of a missing doit also defines the method: the system browser opens on the baseline class of the image, on a new method with the selector and its arguments, not compiled (`openMethodTemplate:in:`).
 - ""Dependents"", above the tree, shows under each project the projects its own baseline declares, transitively (`BslDependencyNode`), in the style `baselinerDependency` (shaded): they cannot be edited here. My colors are styles that `StBaselinerStyleContributor` adds to the Pharo application. They are read from the `BaselineOf` classes loaded in the image (`baselineEnvironment`), never from clones or tags, under the profile shown. A project whose baseline is not loaded, cannot be read, or closes a cycle is marked so (`[not loaded]`, `[no readable baseline]`, `[cycle]`) and has no children; `[not loaded]` is shown even without Dependents, since such a project has no ""Edit baseline"" either. These projects belong to other baselines: they are shown and browsed, never changed.
-- Level 2 is off by default: it reads the packages of the image, and only makes sense when the project is loaded.
+- Level 2 always runs under the profile of this image: the baseline edited is meant to be loaded in it. `codeOrganizer:` gives another package organizer, or nil to compare with no code (the tests do so).
 
 ## Usage
 
 1. `StBaselinerPresenter class>>openOn:` (a document) and `StBaselinerPresenter class>>openOnClass:` (a `BaselineOf` class) open me in the Pharo application; the ""Baseline Editor"" item of the Sources menu of the world (`menuCommandOn:`, just after the Git Repositories Browser) asks for a `BaselineOf` class first (`openChoosingBaseline`). The ""Open..."" button replaces my document by one on a `BaselineOf` class chosen in a `StBrowserSearchPresenter`.
-2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" and ""Vs Image"" validate again the current one.
+2. Each new document (`model:`) refills the profiles and validates it again, and its first project is selected (its first package when it has none); after an edit or a change of profile, the selected element stays selected while it is still there; ""Validate"" validates again the current one.
 3. `previewAndApply:` shows a transformation and applies it when accepted; `applyTransformation:` applies it at once; both show the changed method, the new tree and the new findings. `undo` takes back the last one.
 4. `applyTransformation:` and `undo` write to the baseline class through the document; the Undo button is enabled when there is something to undo.
-5. `report` answers the `BslValidationReport` of the last validation, under all the profiles.
+5. `report` answers the `BslValidationReport` of the last validation, under the selected profile.
 
 ## Implementation Notes
 
@@ -38,7 +38,6 @@ Class {
 	#instVars : [
 		'toolbar',
 		'profileList',
-		'codeCheckBox',
 		'elementTree',
 		'sourceCode',
 		'findingTable',
@@ -54,7 +53,10 @@ Class {
 		'allCheckBox',
 		'requirementGraph',
 		'requirerLengths',
-		'requirerList'
+		'requirerList',
+		'baselineLabel',
+		'codeOrganizer',
+		'profileWarningLabel'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -186,7 +188,7 @@ StBaselinerPresenter >> actionsForPackage: aSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsForProject: aSpec [
-	"The actions on the project aSpec; removing the source folder of its repository only when it is on GitHub or GitLab and names one"
+	"The actions on the project aSpec; removing the source folder of its repository only when it is on GitHub or GitLab and names one; declaring it on its own only when it is a copy"
 
 	| name repository actions |
 	name := aSpec name.
@@ -198,6 +200,8 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 	(repository ifNotNil: [ BslRemoveRepositoryPath pathOf: repository ]) ifNotNil: [ :path |
 		actions add: ('Remove the source folder ''{1}'' from the repository' format: { path })
 			-> [ BslRemoveRepositoryPath project: name repository: repository ] ].
+	((self model declarationsNamed: name in: self profile) anySatisfy: [ :each | each copySource isNotNil ]) ifTrue: [
+		actions add: 'Declare the copy on its own (className: and repository:)' -> [ BslExpandProjectCopy project: name ] ].
 	actions
 		add: 'Change the version...' -> [ self changeTagTransformationFor: aSpec ];
 		add: 'Groups to load...' -> [
@@ -310,6 +314,12 @@ StBaselinerPresenter >> baselineEnvironment: anEnvironment [
 	dependencyNodes := nil
 ]
 
+{ #category : 'accessing' }
+StBaselinerPresenter >> baselineLabel [
+
+	^ baselineLabel
+]
+
 { #category : 'actions' }
 StBaselinerPresenter >> browseBaselineClass [
 	"Browse the baseline class of the selected element, on the method declaring it when it has one"
@@ -412,10 +422,12 @@ StBaselinerPresenter >> cloneRepositoryOf: aProjectSpec [
 					 error messageText }) ] ]
 ]
 
-{ #category : 'accessing - presenters' }
-StBaselinerPresenter >> codeCheckBox [
+{ #category : 'accessing' }
+StBaselinerPresenter >> codeOrganizer: aPackageOrganizer [
+	"Compare the baseline with the code of the packages of aPackageOrganizer, the one of the image by default; nil to compare it with no code (tests)"
 
-	^ codeCheckBox
+	codeOrganizer := aPackageOrganizer.
+	self validateBaseline
 ]
 
 { #category : 'initialization' }
@@ -434,8 +446,9 @@ StBaselinerPresenter >> connectElementTree [
 { #category : 'initialization' }
 StBaselinerPresenter >> connectPresenters [
 
-	profileList whenSelectedItemChangedDo: [ :each | self showProfile: each ].
-	codeCheckBox whenChangedDo: [ self validateBaseline ].
+	profileList whenSelectedItemChangedDo: [ :each |
+		self validateBaseline.
+		self showProfile: each ].
 	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
 	allCheckBox whenChangedDo: [ self showFindings ].
 	self connectElementTree.
@@ -481,6 +494,7 @@ StBaselinerPresenter >> defaultLayout [
 			   add: toolbar expand: false;
 			   add: editToolbar expand: false;
 			   add: profileList withConstraints: [ :constraints | constraints width: 160 ];
+			   add: profileWarningLabel;
 			   yourself)
 		  expand: false;
 		  add: (SpPanedLayout newTopToBottom
@@ -490,10 +504,10 @@ StBaselinerPresenter >> defaultLayout [
 				    add: (SpBoxLayout newTopToBottom
 					     add: (SpBoxLayout newLeftToRight
 						      spacing: 10;
-						      add: codeCheckBox expand: false;
 						      add: dependentsCheckBox expand: false;
 						      yourself)
 					     expand: false;
+					     add: baselineLabel expand: false;
 					     add: elementTree;
 					     yourself);
 				    add: (SpPanedLayout newTopToBottom
@@ -759,15 +773,14 @@ StBaselinerPresenter >> initializePresenters [
 		               display: [ :each | each name ];
 		               help: 'The platform whose packages, groups and projects the tree shows';
 		               yourself.
-	codeCheckBox := self newCheckBox
-		                label: 'Vs Image';
-		                help: 'Also compare the baseline with the code of its packages loaded in this image (level 2 checks)';
-		                yourself.
+	codeOrganizer := self packageOrganizer.
+	profileWarningLabel := self newLabel.
 	dependentsCheckBox := self newCheckBox
 		                      label: 'Dependents';
 		                      help:
 			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively. They are shaded: they cannot be edited here';
 		                      yourself.
+	baselineLabel := self newLabel.
 	elementTree := self newElementTree.
 	requirerList := self newRequirerList.
 	"The sources shown are methods of a BaselineOf class: styled as such, their pattern and their arguments are known"
@@ -806,7 +819,7 @@ StBaselinerPresenter >> initializeToolbar [
 		           add: (self newToolbarButton
 			            label: 'Validate';
 			            icon: (self iconNamed: #smallOk);
-			            help: 'Check the baseline again under all its profiles';
+			            help: 'Check the baseline under the selected profile; under the profile of this image, also against the code of its packages loaded in the image (missing, indirect and unused requires)';
 			            action: [ self validateBaseline ];
 			            yourself);
 		           add: (self newToolbarButton
@@ -836,6 +849,13 @@ StBaselinerPresenter >> initializeWindow: aWindowPresenter [
 	aWindowPresenter
 		title: self windowTitle;
 		initialExtent: 1000 @ 700
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> isCurrentProfile [
+	"Whether the selected profile is the one of this image, whose code is loaded"
+
+	^ self profile = BslProfile current
 ]
 
 { #category : 'private - dependents' }
@@ -962,6 +982,7 @@ StBaselinerPresenter >> modelChanged [
 	"Show the profiles of the new document, the current Pharo first selected, and validate it"
 
 	self model ifNil: [ ^ self ].
+	baselineLabel label: self model baselineClassName.
 	profileList items: self model profiles.
 	profileList selectItem: ((self model profiles includes: BslProfile current)
 		 ifTrue: [ BslProfile current ]
@@ -1144,6 +1165,12 @@ StBaselinerPresenter >> profileList [
 StBaselinerPresenter >> profileNamesOf: aFinding [
 
 	^ ', ' join: (aFinding profiles collect: [ :each | each name ])
+]
+
+{ #category : 'accessing - presenters' }
+StBaselinerPresenter >> profileWarningLabel [
+
+	^ profileWarningLabel
 ]
 
 { #category : 'private - findings' }
@@ -1527,19 +1554,37 @@ StBaselinerPresenter >> updateCloneOf: aProjectSpec [
 					 error messageText }) ] ]
 ]
 
+{ #category : 'private - findings' }
+StBaselinerPresenter >> updateProfileWarning [
+	"Warn, beside the profile list, when the selected profile is not the one of this image: the baseline is then not compared with the code"
+
+	profileWarningLabel label: (self isCurrentProfile
+		 ifTrue: [ '' ]
+		 ifFalse: [
+			 'Not the profile of this image ({1}): the code is not checked under {2}. Load the baseline in that platform to check it.'
+				 format: {
+					 BslProfile current name.
+					 self profile name } ])
+]
+
 { #category : 'actions' }
 StBaselinerPresenter >> validateBaseline [
-	"Validate the baseline under all its profiles, also against the code when asked, and show the findings of the selected profile"
+	"Validate the baseline under the selected profile only. Under the profile of this image, also compare it with the code of its packages loaded in the image (level 2); under another profile, the code loaded is not the one of that platform: only the baseline itself is checked (level 1), and profileWarningLabel says so"
 
-	report := ((BslValidator on: self model) packageOrganizer: (codeCheckBox state ifTrue: [ self packageOrganizer ])) validate.
+	self profile ifNil: [ ^ self ].
+	report := (BslValidator on: self model)
+		          profiles: { self profile };
+		          packageOrganizer: (self isCurrentProfile ifTrue: [ codeOrganizer ]);
+		          validate.
+	self updateProfileWarning.
 	self showFindings
 ]
 
 { #category : 'private - findings' }
 StBaselinerPresenter >> validationLevel [
-	"The level of the checks run by validateBaseline: 2 when Vs Image is checked"
+	"The level of the checks run by validateBaseline: 2 under the profile of this image, against its code; 1 under another profile"
 
-	^ codeCheckBox state
+	^ (self isCurrentProfile and: [ codeOrganizer isNotNil ])
 		  ifTrue: [ 2 ]
 		  ifFalse: [ 1 ]
 ]

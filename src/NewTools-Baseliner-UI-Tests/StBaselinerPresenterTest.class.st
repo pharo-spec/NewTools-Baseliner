@@ -176,7 +176,9 @@ StBaselinerPresenterTest >> selectElement: aName [
 StBaselinerPresenterTest >> setUp [
 
 	super setUp.
-	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentWithBaseline: self declarations)
+	presenter := StBaselinerPresenter newApplication: SpApplication new model: (self documentWithBaseline: self declarations).
+	"The packages of the fixtures are not loaded: compare them with no code, except in the tests of level 2"
+	presenter codeOrganizer: nil
 ]
 
 { #category : 'helpers' }
@@ -361,6 +363,17 @@ StBaselinerPresenterTest >> testAnElementOfTheBaselineHasNoBackground [
 	self assert: (presenter backgroundColorOf: (presenter elementTree itemAtPath: (presenter elementPathOf: 'Clap'))) isNil
 ]
 
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testAnotherProfileIsWarned [
+
+	self useBaselineWithAGemStoneFinding.
+	self assert: presenter profileWarningLabel label isEmpty.
+	presenter profileList selectItem: (self profileNamed: 'gemstone').
+	self assert: (presenter profileWarningLabel label includesSubstring: 'gemstone').
+	presenter profileList selectItem: BslProfile current.
+	self assert: presenter profileWarningLabel label isEmpty
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testApplyingATransformationShowsTheChangedMethod [
 
@@ -446,15 +459,6 @@ StBaselinerPresenterTest >> testCheckingDependentsExpandsTheDependencies [
 		presenter withWindowDo: [ :window | window close ] ]
 ]
 
-{ #category : 'tests' }
-StBaselinerPresenterTest >> testCheckingTheCodeValidatesAtLevel2 [
-	"The packages of the fixture are not loaded: level 2 says so"
-
-	self deny: (self findingKinds includes: #unloadedPackage).
-	presenter codeCheckBox state: true.
-	self assert: (self findingKinds includes: #unloadedPackage)
-]
-
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
 
@@ -495,6 +499,15 @@ StBaselinerPresenterTest >> testDoubleClickingARequirerSelectsItInTheTree [
 	self selectElement: 'PolyMath'.
 	presenter requirerList doubleClickAtIndex: 1.
 	self assert: presenter selectedElementName equals: 'Generators'
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testOnlyTheSelectedProfileIsValidated [
+
+	self useBaselineWithAGemStoneFinding.
+	self deny: (presenter report findings anySatisfy: [ :each | each kind = #undeclaredName ]).
+	presenter profileList selectItem: (self profileNamed: 'gemstone').
+	self assert: (presenter report findings anySatisfy: [ :each | each kind = #undeclaredName ])
 ]
 
 { #category : 'tests - opening' }
@@ -753,6 +766,12 @@ StBaselinerPresenterTest >> testTheBaselineEditorAndTheReleaserComeJustAfterTheG
 	self assert: (labels copyFrom: start to: start + 2) equals: #( 'Git Repositories Browser' 'Baseline Editor' 'Releaser' )
 ]
 
+{ #category : 'tests - dependents' }
+StBaselinerPresenterTest >> testTheBaselineLabelNamesTheBaselineClass [
+
+	self assert: presenter baselineLabel label equals: presenter model baselineClassName
+]
+
 { #category : 'tests - edit baseline' }
 StBaselinerPresenterTest >> testTheBaselineOfADependencyIsItsClassInTheImage [
 
@@ -782,10 +801,28 @@ StBaselinerPresenterTest >> testTheCheckBoxesAreAboveTheTree [
 
 	| treeColumn |
 	treeColumn := presenter layout children second children first children first.
-	self assert: (treeColumn children first children collect: [ :each | each ] as: Array) equals: {
-		presenter codeCheckBox.
-		presenter dependentsCheckBox }.
-	self assert: treeColumn children second identicalTo: presenter elementTree
+	self assert: (treeColumn children first children collect: [ :each | each ] as: Array) equals: { presenter dependentsCheckBox }.
+	self assert: treeColumn children second identicalTo: presenter baselineLabel.
+	self assert: treeColumn children third identicalTo: presenter elementTree
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testTheCodeIsComparedUnderTheProfileOfTheImage [
+	"The packages of the fixture are not loaded: level 2 says so"
+
+	self deny: (self findingKinds includes: #unloadedPackage).
+	presenter codeOrganizer: self packageOrganizer.
+	self assert: (self findingKinds includes: #unloadedPackage)
+]
+
+{ #category : 'tests' }
+StBaselinerPresenterTest >> testTheCodeIsNotComparedUnderAnotherProfile [
+
+	self useBaselineWithAGemStoneFinding.
+	presenter codeOrganizer: self packageOrganizer.
+	presenter profileList selectItem: (self profileNamed: 'gemstone').
+	self deny: (self findingKinds includes: #unloadedPackage).
+	self assert: (presenter summaryLabel label endsWith: '(level 1)')
 ]
 
 { #category : 'tests - browsing' }
@@ -1084,7 +1121,7 @@ StBaselinerPresenterTest >> testTheSummaryOfACleanBaseline [
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheSummarySaysTheLevel [
 
-	presenter codeCheckBox state: true.
+	presenter codeOrganizer: self packageOrganizer.
 	self assert: (presenter summaryLabel label endsWith: '(level 2: the baseline and the code)')
 ]
 

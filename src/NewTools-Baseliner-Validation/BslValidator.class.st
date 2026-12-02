@@ -17,7 +17,7 @@ BslValidator exampleMetacello
 
 ## Usage
 
-Create me with `on:`, then send `validate`, as many times as needed: each send answers a new report. `validateAllBaselinesInImage` on my class side runs me on every baseline of the image, to try the checks on real baselines.
+Create me with `on:`, restrict me to some profiles with `profiles:` if needed (the Baseliner validates the profile it shows only), then send `validate`, as many times as needed: each send answers a new report. `validateAllBaselinesInImage` on my class side runs me on every baseline of the image, to try the checks on real baselines.
 
 "
 Class {
@@ -27,7 +27,8 @@ Class {
 		'document',
 		'checks',
 		'packageOrganizer',
-		'code'
+		'code',
+		'profiles'
 	],
 	#category : 'NewTools-Baseliner-Validation-Validator',
 	#package : 'NewTools-Baseliner-Validation',
@@ -121,6 +122,20 @@ BslValidator >> packageOrganizer: aPackageOrganizer [
 ]
 
 { #category : 'accessing' }
+BslValidator >> profiles [
+	"The profiles I validate under: those given (profiles:), otherwise every profile of the document"
+
+	^ profiles ifNil: [ document profiles ]
+]
+
+{ #category : 'accessing' }
+BslValidator >> profiles: aCollection [
+	"Validate only under the profiles of aCollection, instead of every profile of the document"
+
+	profiles := aCollection
+]
+
+{ #category : 'accessing' }
 BslValidator >> setDocument: aDocument [
 
 	document := aDocument
@@ -128,12 +143,12 @@ BslValidator >> setDocument: aDocument [
 
 { #category : 'validating' }
 BslValidator >> validate [
-	"Run my checks of my level under each profile of my document. A finding made under several profiles is reported once, with all of them. The checks against the code run under the profile of this image only: the code is the one of this image"
+	"Run my checks of my level under each of my profiles. A finding made under several profiles is reported once, with all of them. The checks against the code run under the profile of this image only: the code is the one of this image"
 
 	| report checksToRun |
 	report := BslValidationReport new.
 	checksToRun := self checks select: [ :each | each level <= self level ].
-	document profiles do: [ :profile |
+	self profiles do: [ :profile |
 		| context |
 		context := BslValidationContext
 			           document: document

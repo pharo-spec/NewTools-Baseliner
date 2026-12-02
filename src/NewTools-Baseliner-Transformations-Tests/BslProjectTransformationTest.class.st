@@ -30,6 +30,46 @@ BslProjectTransformationTest >> testAddingAProjectWithADeclaredNameIsRefused [
 	self assertRefused: (BslAddProject name: 'Core' repository: 'github://o/core:v1.0.0/src')
 ]
 
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testExpandACopyKeepsWhatItSets [
+
+	document := self documentDeclaring:
+		            #( 'spec project: ''W'' with: [ spec className: ''BaselineOfW''; loads: #( ''Core'' ); repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tests'' copyFrom: ''W'' with: [ spec loads: #( ''Tests'' ) ].' ).
+	self
+		assert: (BslExpandProjectCopy project: 'W Tests')
+		gives:
+			#( 'spec project: ''W'' with: [ spec className: ''BaselineOfW''; loads: #( ''Core'' ); repository: ''github://o/w:v1.0.0/src'' ].'
+			   'spec project: ''W Tests'' with: [ spec loads: #( ''Tests'' ); className: ''BaselineOfW''; repository: ''github://o/w:v1.0.0/src'' ].' )
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testExpandACopyOfABaseline [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tests'' copyFrom: ''W'' with: [ spec loads: #( ''Tests'' ) ].' ).
+	self
+		assert: (BslExpandProjectCopy project: 'W Tests')
+		gives: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+			   'spec project: ''W Tests'' with: [ spec loads: #( ''Tests'' ); className: ''BaselineOfW''; repository: ''github://o/w:v1.0.0/src'' ].' )
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testExpandingACopyOfACopyIsRefused [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
+		               'spec project: ''W Tools'' copyFrom: ''W'' with: [ spec loads: #( ''Tools'' ) ].'
+		               'spec project: ''W Tools Tests'' copyFrom: ''W Tools'' with: [ spec loads: #( ''Tests'' ) ].' ).
+	self assertRefused: (BslExpandProjectCopy project: 'W Tools Tests')
+]
+
+{ #category : 'tests - copies' }
+BslProjectTransformationTest >> testExpandingAProjectThatIsNotACopyIsRefused [
+
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].' ).
+	self assertRefused: (BslExpandProjectCopy project: 'W')
+]
+
 { #category : 'tests' }
 BslProjectTransformationTest >> testRemoveObsoleteApi [
 
