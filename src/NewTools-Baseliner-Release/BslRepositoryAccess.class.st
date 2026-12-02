@@ -111,6 +111,13 @@ BslRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
 ]
 
 { #category : 'accessing' }
+BslRepositoryAccess >> icebergRepositoryOf: aProjectUrl [
+	"The Iceberg repository holding the clone of aProjectUrl, to open tools on it; nil when there is none or I do not read Iceberg"
+
+	^ nil
+]
+
+{ #category : 'accessing' }
 BslRepositoryAccess >> isBehind: aProjectUrl [
 	"Whether the remote branch of the checked-out branch of aProjectUrl has commits the branch does not have, as of the last fetch"
 

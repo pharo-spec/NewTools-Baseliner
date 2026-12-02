@@ -130,6 +130,16 @@ StBaselinerReleasePresenterTest >> testNoProjectSelectedShowsNoCommits [
 	self assert: presenter detailsText text isEmpty
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerReleasePresenterTest >> testOpenRepositoryIsDisabledWithoutAnIcebergClone [
+	"The recorded access reads no Iceberg repository"
+
+	| item |
+	presenter projectTree selectItem: self clap.
+	item := presenter projectMenu menuGroups first menuItems detect: [ :each | each name = 'Open repository' ].
+	self deny: item isEnabled
+]
+
 { #category : 'tests - opening' }
 StBaselinerReleasePresenterTest >> testOpeningFromTheImageChangesNothingWhenCancelled [
 
@@ -345,7 +355,7 @@ StBaselinerReleasePresenterTest >> testTheMenuOfAProjectBrowsesAndEditsItsBaseli
 	self selectClap.
 	self
 		assert: (presenter projectMenu menuGroups first menuItems collect: [ :each | each name ] as: Array)
-		equals: #( 'Browse baseline' 'Edit baseline' )
+		equals: #( 'Browse baseline' 'Edit baseline' 'Open repository' )
 ]
 
 { #category : 'tests - baselines' }

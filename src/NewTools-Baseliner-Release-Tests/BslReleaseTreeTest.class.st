@@ -27,6 +27,19 @@ BslReleaseTreeTest >> reasonOfClapDeclaredAs: aString [
 	^ clap reason
 ]
 
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testACopyIsTheProjectItCopies [
+
+	| releaseTree |
+	self clapNeedingRelease.
+	releaseTree := self treeDeclaring:
+		        (self pin: 'Clap' at: 'v1.0.0')
+		        , 'spec project: ''Clap Tests'' copyFrom: ''Clap'' with: [ spec loads: #( ''Tests'' ) ].'.
+	self assert: (releaseTree root children collect: [ :each | each name ] as: Array) equals: #( 'Clap' ).
+	self assert: (releaseTree nodeNamed: 'Clap') state equals: #needsRelease.
+	self assert: (releaseTree nodeNamed: 'Clap Tests') isNil
+]
+
 { #category : 'tests - selection' }
 BslReleaseTreeTest >> testAProjectNoLongerSelectableIsDeselected [
 
@@ -146,6 +159,32 @@ BslReleaseTreeTest >> testComputedRepository [
 			 'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/Clap:'' , ''v1.0.0/src'' ].')
 		equals:
 		'BaselineOfRoot computes its repository instead of writing it as a string: a release replaces the repository by one with the new version, and would lose the computation. Write the repository as a literal string in BaselineOfRoot.'
+]
+
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testDeclarationsOfTheSameBaselineClassAreOneProject [
+
+	| releaseTree |
+	self clapNeedingRelease.
+	releaseTree := self treeDeclaring:
+		        (self pin: 'Clap' at: 'v1.0.0')
+		        , 'spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''' , (self urlOf: 'Clap')
+		        , ':v1.0.0/src'' ].'.
+	self assert: (releaseTree root children collect: [ :each | each name ] as: Array) equals: #( 'Clap' ).
+	self assert: (releaseTree nodeNamed: 'Clap') state equals: #needsRelease
+]
+
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testDeclarationsOfTheSameBaselineClassPinningDifferentVersionsAreNotSupported [
+
+	| releaseTree |
+	self clapNeedingRelease.
+	releaseTree := self treeDeclaring:
+		        (self pin: 'Clap' at: 'v1.0.0')
+		        , 'spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''' , (self urlOf: 'Clap')
+		        , ':v0.9.0/src'' ].'.
+	self assert: (releaseTree root children collect: [ :each | each name ] as: Array) equals: #( 'Clap' ).
+	self assert: (releaseTree nodeNamed: 'Clap') state equals: #notSupported
 ]
 
 { #category : 'tests - declarations' }

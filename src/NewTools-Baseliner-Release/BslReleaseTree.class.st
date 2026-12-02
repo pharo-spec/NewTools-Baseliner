@@ -204,22 +204,25 @@ BslReleaseTree >> access [
 
 { #category : 'private - building' }
 BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
-	"Make the projects aDocument depends on the children of aNode. A project met for the first time gets the declaration checks (1-7), then evaluate: (9-21), and is queued with the baseline telling its own dependencies; a project met again keeps its node and gets check 8. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
+	"Make the projects aDocument depends on the children of aNode, one per baseline class (dependencyGroupsIn:): the declarations loading the same BaselineOf (baseline:with:, project:with:, project:copyFrom:with:) are one project, the one loaded, committed and tagged, named by its first declaration. A project met for the first time gets the declaration checks (1-7) on that declaration, then evaluate: (9-21), and is queued with the baseline telling its own dependencies; its other declarations, and a project met again, get check 8. A copy is not checked: it has the repository of its source. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
 
-	(self dependencyNamesIn: aDocument) do: [ :each |
-		| declared child |
-		declared := BslReleaseNode named: each.
-		self declare: declared in: aDocument.
-		child := nodes at: each ifAbsent: [ nil ].
-		child
-			ifNil: [
-				child := declared.
-				nodes at: each put: child.
-				aNode addChild: child.
-				aQueue add: child -> (self evaluate: child) ]
-			ifNotNil: [
-				self check: child declaredBy: aNode as: declared.
-				aNode addChild: child ] ]
+	(self dependencyGroupsIn: aDocument) do: [ :names |
+		| child |
+		child := names detect: [ :each | nodes includesKey: each ] ifFound: [ :each | nodes at: each ] ifNone: [ nil ].
+		names do: [ :each |
+			| declared |
+			(child isNotNil and: [ self isCopy: each in: aDocument ]) ifFalse: [
+				declared := BslReleaseNode named: each.
+				self declare: declared in: aDocument.
+				child
+					ifNil: [
+						child := declared.
+						nodes at: child name put: child.
+						aNode addChild: child.
+						aQueue add: child -> (self evaluate: child) ]
+					ifNotNil: [
+						self check: child declaredBy: aNode as: declared.
+						aNode addChild: child ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -410,12 +413,18 @@ BslReleaseTree >> declare: aNode in: aDocument [
 ]
 
 { #category : 'private - building' }
-BslReleaseTree >> dependencyNamesIn: aDocument [
-	"The projects aDocument depends on for the profile of this image (the projects of its currentVersion); none when Metacello cannot build that version or order its packages (a requirement on an undeclared name), the project then showing no children"
+BslReleaseTree >> dependencyGroupsIn: aDocument [
+	"The projects aDocument depends on for the profile of this image, grouped by the BaselineOf class Metacello loads for them (the className of their specs, resolved for a copy): Metacello registers a project by its baseline class, so these declarations are one project. Each group lists its names, a declaration that is not a copy first, since it names the project. None when Metacello cannot build that version"
 
-	^ [ (aDocument currentVersion projects ifNil: [ #(  ) ]) collect: [ :each | each name ] ]
-		  on: Error
-		  do: [ #(  ) ]
+	| groups |
+	groups := OrderedDictionary new.
+	[
+		(aDocument currentVersion projects ifNil: [ #(  ) ]) do: [ :each |
+			(groups at: (each className ifNil: [ each name ]) ifAbsentPut: [ OrderedCollection new ]) add: each name ] ]
+		on: Error
+		do: [ ^ #(  ) ].
+	^ groups values collect: [ :names |
+		  (names reject: [ :each | self isCopy: each in: aDocument ]) , (names select: [ :each | self isCopy: each in: aDocument ]) ]
 ]
 
 { #category : 'selecting' }
@@ -535,6 +544,13 @@ BslReleaseTree >> hasUncommittedChanges: aNode [
 	aNode beNotReady:
 		'the image has changes of its packages that are not committed: a version must hold everything that is released. Commit them, then push.'.
 	^ true
+]
+
+{ #category : 'private - building' }
+BslReleaseTree >> isCopy: aProjectName in: aDocument [
+
+	^ aDocument declarations anySatisfy: [ :each |
+		  each isProject and: [ each name = aProjectName and: [ each copySource isNotNil ] ] ]
 ]
 
 { #category : 'private - evaluating' }

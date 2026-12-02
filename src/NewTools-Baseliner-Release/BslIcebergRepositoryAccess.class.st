@@ -186,6 +186,15 @@ BslIcebergRepositoryAccess >> hasUnpushedCommits: aProjectUrl [
 ]
 
 { #category : 'accessing' }
+BslIcebergRepositoryAccess >> icebergRepositoryOf: aProjectUrl [
+
+	aProjectUrl ifNil: [ ^ nil ].
+	^ [ self repositoryAt: aProjectUrl ifAbsent: [ nil ] ]
+		  on: Error
+		  do: [ nil ]
+]
+
+{ #category : 'accessing' }
 BslIcebergRepositoryAccess >> isBehind: aProjectUrl [
 
 	| head |

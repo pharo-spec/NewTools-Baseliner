@@ -261,6 +261,13 @@ StBaselinerReleasePresenter >> findingActionsFor: aNode [
 					    each value value ] ]) ])
 ]
 
+{ #category : 'private - menus' }
+StBaselinerReleasePresenter >> icebergRepositoryOf: aNode [
+	"The Iceberg repository of the clone of aNode, nil when there is none"
+
+	^ self model access icebergRepositoryOf: aNode projectUrl
+]
+
 { #category : 'private - columns' }
 StBaselinerReleasePresenter >> iconOf: aNode [
 
@@ -407,6 +414,18 @@ StBaselinerReleasePresenter >> openFromImage [
 		self model: (self class build: (BslReleaseTree on: (BslBaselineDocument onClass: baselineClass) access: self model access)) ]
 ]
 
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> openRepositoryOf: aNode [
+	"Open the main window of Iceberg, the list of its repositories, with the clone of aNode selected"
+
+	(self icebergRepositoryOf: aNode) ifNotNil: [ :repository |
+		| browser list |
+		browser := IceTipRepositoriesBrowser new.
+		browser open.
+		list := browser projectsPanelRepositoryList.
+		list items detect: [ :each | each entity = repository ] ifFound: [ :item | list selectItem: item ] ]
+]
+
 { #category : 'private - showing' }
 StBaselinerReleasePresenter >> pathOf: aNode [
 	"The indexes leading to aNode from the root, through the parents it was first met through, which are met before it"
@@ -425,7 +444,7 @@ StBaselinerReleasePresenter >> planButton [
 
 { #category : 'private - menus' }
 StBaselinerReleasePresenter >> projectMenu [
-	"A menu with the actions on the selected project of the tree: browse the code of its baseline (when loaded in the image), or edit it in the Baseliner; for a flagged dependency, the actions the Baseliner offers on the findings about it (findingActionsFor:)"
+	"A menu with the actions on the selected project of the tree: browse the code of its baseline (when loaded in the image), edit it in the Baseliner, or open the Iceberg repository browser on its clone; for a flagged dependency, the actions the Baseliner offers on the findings about it (findingActionsFor:)"
 
 	| menu node |
 	menu := self newMenu.
@@ -444,7 +463,14 @@ StBaselinerReleasePresenter >> projectMenu [
 					name: 'Edit baseline';
 					icon: (self iconNamed: #edit);
 					help: 'Open the Baseliner on the baseline of the selected project';
-					action: [ self editBaselineOf: node ] ] ].
+					action: [ self editBaselineOf: node ] ];
+			addItem: [ :item |
+				item
+					name: 'Open repository';
+					icon: (self iconNamed: #git);
+					help: 'Open the Iceberg repositories window with the clone of the selected project selected, when there is one';
+					enabled: (self icebergRepositoryOf: node) isNotNil;
+					action: [ self openRepositoryOf: node ] ] ].
 	(self findingActionsFor: node) ifNotEmpty: [ :actions |
 		menu addGroup: [ :group |
 			actions do: [ :each |
