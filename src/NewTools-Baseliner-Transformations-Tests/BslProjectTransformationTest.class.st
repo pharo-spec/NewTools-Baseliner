@@ -30,6 +30,51 @@ BslProjectTransformationTest >> testAddingAProjectWithADeclaredNameIsRefused [
 	self assertRefused: (BslAddProject name: 'Core' repository: 'github://o/core:v1.0.0/src')
 ]
 
+{ #category : 'tests - project declarations' }
+BslProjectTransformationTest >> testCleaningAlsoRemovesTheSourceFolder [
+
+	| changes |
+	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].' ).
+	changes := (BslDeclareWithProject project: 'W' removingPath: true) changesIn: document.
+	self assert: (changes first newSource includesSubstring: 'spec project: ''W'' with: [
+			spec
+				className: ''BaselineOfW'';
+				repository: ''github://o/w:v1.0.0'' ].')
+]
+
+{ #category : 'tests - project declarations' }
+BslProjectTransformationTest >> testDeclareWithProject [
+
+	| changes |
+	document := self documentDeclaring:
+		            #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src''; loads: #( ''Core'' ) ].' ).
+	changes := (BslDeclareWithProject project: 'W') changesIn: document.
+	self assert: (changes first newSource includesSubstring: 'spec project: ''W'' with: [
+			spec
+				className: ''BaselineOfW'';
+				repository: ''github://o/w:v1.0.0/src'';
+				loads: #( ''Core'' ) ].')
+]
+
+{ #category : 'tests - project declarations' }
+BslProjectTransformationTest >> testDeclareWithProjectKeepsItsClassName [
+
+	| changes |
+	document := self documentDeclaring:
+		            #( 'spec baseline: ''W'' with: [ spec className: ''BaselineOfWorld''; repository: ''github://o/w:v1.0.0'' ].' ).
+	changes := (BslDeclareWithProject project: 'W') changesIn: document.
+	self deny: (changes first newSource includesSubstring: 'BaselineOfW''').
+	self assert: (changes first newSource includesSubstring: 'className: ''BaselineOfWorld''')
+]
+
+{ #category : 'tests - project declarations' }
+BslProjectTransformationTest >> testDeclaringWithProjectAProjectNotDeclaredWithBaselineIsRefused [
+
+	document := self documentDeclaring:
+		            #( 'spec project: ''W'' with: [ spec className: ''BaselineOfW''; repository: ''github://o/w:v1.0.0'' ].' ).
+	self assertRefused: (BslDeclareWithProject project: 'W')
+]
+
 { #category : 'tests - copies' }
 BslProjectTransformationTest >> testExpandACopyKeepsWhatItSets [
 

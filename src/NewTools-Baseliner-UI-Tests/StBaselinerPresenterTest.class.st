@@ -195,6 +195,13 @@ StBaselinerPresenterTest >> testABaselineNotInTheImageHasNoBaselineClassOfTheIma
 	self assert: presenter imageBaselineClass isNil
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testACleanProjectHasNoCleaning [
+
+	self useBaseline: 'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://o/clap:v1.0.0'' ]'.
+	self deny: ((presenter actionsFor: (presenter elementNamed: 'Clap')) anySatisfy: [ :each | each key = 'Cleaning' ])
+]
+
 { #category : 'tests - dependents' }
 StBaselinerPresenterTest >> testADependencyHasNoActions [
 
@@ -266,6 +273,18 @@ StBaselinerPresenterTest >> testAProfileThatCannotBeReadShowsNoElement [
 	presenter model: (self documentWithBaseline: 'spec package: ''X''. spec group: ''X'' with: #( ''A'' )').
 	self assert: self packageNames isEmpty.
 	self assert: (self findingKinds includes: #unreadableBaseline)
+]
+
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testAProjectDeclaredWithBaselineHasCleaningAndDeclareWithProject [
+
+	| actions |
+	self useBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.0.0/src'' ]'.
+	actions := presenter actionsFor: (presenter elementNamed: 'Clap').
+	self assert: actions first key equals: 'Cleaning'.
+	self assert: (actions first value value isKindOf: BslDeclareWithProject).
+	self assert: actions first value value isRemovingPath.
+	self assert: (actions anySatisfy: [ :each | each key = 'Declare with project:with: instead of baseline:with:' ])
 ]
 
 { #category : 'tests - tree' }
@@ -457,6 +476,18 @@ StBaselinerPresenterTest >> testCheckingDependentsExpandsTheDependencies [
 		presenter dependentsCheckBox state: true.
 		self assert: (presenter elementTree isExpanded: (presenter elementPathOf: 'Clap')) ] ensure: [
 		presenter withWindowDo: [ :window | window close ] ]
+]
+
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testCleaningAProjectDeclaredWithProjectOnlyRemovesTheSourceFolder [
+
+	| actions |
+	self useBaseline:
+		'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://o/clap:v1.0.0/src'' ]'.
+	actions := presenter actionsFor: (presenter elementNamed: 'Clap').
+	self assert: actions first key equals: 'Cleaning'.
+	self assert: (actions first value value isKindOf: BslRemoveRepositoryPath).
+	self deny: (actions anySatisfy: [ :each | each key beginsWith: 'Declare with project:with:' ])
 ]
 
 { #category : 'tests - clones' }
@@ -737,7 +768,7 @@ StBaselinerPresenterTest >> testTheActionsOfAProject [
 
 	self
 		assert: ((presenter actionsFor: (self elementNamed: 'Clap')) collect: [ :each | each key ] as: Array)
-		equals: #( 'Set the repository...' 'Change the version...' 'Groups to load...' 'Remove the project' )
+		equals: #( 'Cleaning' 'Set the repository...' 'Declare with project:with: instead of baseline:with:' 'Change the version...' 'Groups to load...' 'Remove the project' )
 ]
 
 { #category : 'tests - all findings' }

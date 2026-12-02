@@ -522,6 +522,23 @@ BslSourceEditor >> replace: aNode in: aSelector with: aString [
 ]
 
 { #category : 'editing' }
+BslSourceEditor >> replaceFormatted: aNode in: aSelector with: aString [
+	"Replace aNode by aString, an expression, formatted by the formatter of Pharo: its lines after the first indented as the line of aNode, with the line ending of the method. For a transformation replacing a declaration by a more complex one"
+
+	| indentation newline lines |
+	indentation := self indentationAt: aNode start in: aSelector.
+	newline := self newlineIn: aSelector.
+	lines := (OCParser parseExpression: aString) formattedCode lines.
+	self replace: aNode in: aSelector with: (String streamContents: [ :stream |
+		 stream nextPutAll: lines first.
+		 lines allButFirst do: [ :line |
+			 stream
+				 nextPutAll: newline;
+				 nextPutAll: indentation;
+				 nextPutAll: line ] ])
+]
+
+{ #category : 'editing' }
 BslSourceEditor >> replaceFrom: aStart to: aStop in: aSelector with: aString [
 
 	edits add: (BslSourceEdit selector: aSelector interval: (aStart to: aStop) text: aString)

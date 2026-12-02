@@ -188,19 +188,29 @@ StBaselinerPresenter >> actionsForPackage: aSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsForProject: aSpec [
-	"The actions on the project aSpec; removing the source folder of its repository only when it is on GitHub or GitLab and names one; declaring it on its own only when it is a copy"
+	"The actions on the project aSpec. Shown only when they apply: removing the source folder of its GitHub or GitLab repository, declaring it on its own when it is a copy, declaring it with project:with: when it uses baseline:with:, and Cleaning, which does what applies of the last two and the removal of the folder"
 
-	| name repository actions |
+	| name repository path declarations declaredWithBaseline actions |
 	name := aSpec name.
 	repository := aSpec referencedSpec repositoryDescriptions ifEmpty: [ nil ] ifNotEmpty: [ :descriptions | descriptions first ].
+	path := repository ifNotNil: [ BslRemoveRepositoryPath pathOf: repository ].
+	declarations := self model declarationsNamed: name in: self profile.
+	declaredWithBaseline := declarations anySatisfy: [ :each | each node selector = #baseline:with: ].
 	actions := OrderedCollection new.
+	(declaredWithBaseline or: [ path isNotNil ]) ifTrue: [
+		actions add: 'Cleaning' -> [
+			declaredWithBaseline
+				ifTrue: [ BslDeclareWithProject project: name removingPath: true ]
+				ifFalse: [ BslRemoveRepositoryPath project: name repository: repository ] ] ].
 	actions add: 'Set the repository...' -> [
 		(self request: 'Repository of the project, with a version' initialAnswer: (repository ifNil: [ '' ])) ifNotNil: [ :newRepository |
 			BslSetProjectRepository project: name repository: newRepository ] ].
-	(repository ifNotNil: [ BslRemoveRepositoryPath pathOf: repository ]) ifNotNil: [ :path |
+	path ifNotNil: [
 		actions add: ('Remove the source folder ''{1}'' from the repository' format: { path })
 			-> [ BslRemoveRepositoryPath project: name repository: repository ] ].
-	((self model declarationsNamed: name in: self profile) anySatisfy: [ :each | each copySource isNotNil ]) ifTrue: [
+	declaredWithBaseline ifTrue: [
+		actions add: 'Declare with project:with: instead of baseline:with:' -> [ BslDeclareWithProject project: name ] ].
+	(declarations anySatisfy: [ :each | each copySource isNotNil ]) ifTrue: [
 		actions add: 'Declare the copy on its own (className: and repository:)' -> [ BslExpandProjectCopy project: name ] ].
 	actions
 		add: 'Change the version...' -> [ self changeTagTransformationFor: aSpec ];

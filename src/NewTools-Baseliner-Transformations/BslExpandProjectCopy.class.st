@@ -103,33 +103,15 @@ BslExpandProjectCopy >> description [
 
 { #category : 'applying' }
 BslExpandProjectCopy >> editWith: aSourceEditor [
-	"Replace each declaration of my project by a project:with: declaration, the properties of the source it does not set added to its block, formatted and indented as the line it replaces"
+	"Replace each declaration of my project by a project:with: declaration, the properties of the source it does not set added to its block, formatted"
 
 	(self copiesIn: aSourceEditor) do: [ :each |
 		| node |
 		node := aSourceEditor nodeOf: each.
-		aSourceEditor replace: node in: each selector with: (self
-			 formatted: (self declarationTextOf: node in: each selector with: aSourceEditor)
-			 at: node start
-			 in: each selector
-			 with: aSourceEditor) ]
-]
-
-{ #category : 'private' }
-BslExpandProjectCopy >> formatted: aString at: aPosition in: aSelector with: aSourceEditor [
-	"aString, an expression, formatted by the formatter of Pharo, its lines after the first indented as the line of aPosition, with the line ending of the method"
-
-	| indentation newline lines |
-	indentation := aSourceEditor indentationAt: aPosition in: aSelector.
-	newline := aSourceEditor newlineIn: aSelector.
-	lines := (OCParser parseExpression: aString) formattedCode lines.
-	^ String streamContents: [ :stream |
-		  stream nextPutAll: lines first.
-		  lines allButFirst do: [ :line |
-			  stream
-				  nextPutAll: newline;
-				  nextPutAll: indentation;
-				  nextPutAll: line ] ]
+		aSourceEditor
+			replaceFormatted: node
+			in: each selector
+			with: (self declarationTextOf: node in: each selector with: aSourceEditor) ]
 ]
 
 { #category : 'accessing' }
