@@ -1,7 +1,7 @@
 "
-I am signaled when a `BslBaselineDocument` cannot be saved; my message text says why, for the user: the document was given as text and has nowhere to go, or a method changed in the class since the document read it.
+I am signaled when a change of a `BslBaselineDocument` cannot be written to its origin; my message text says why, for the user: a method changed in the class since the document read it.
 
-`BslBaselineDocument>>save` and the `save:of:` methods of the `BslOrigin`s signal me before writing anything; `StBaselinerPresenter>>saveDocument` shows my text.
+The `save:of:` methods of the `BslOrigin`s signal me before writing anything, so `BslBaselineDocument>>apply:` and `undo` change nothing; `StBaselinerPresenter>>applyTransformation:` and `undo` show my text.
 
 ## Examples
 

@@ -1,7 +1,7 @@
 "
 I am the result of validating a baseline: the findings, in the order they were found, each with the profiles it was found under.
 
-`BslValidator>>validate` creates and fills me. My users read `findings`, `errors`, `warnings`, `infos`, `findingsOfKind:` and `findingsAbout:`, and `hasErrors` decides whether a baseline may be saved.
+`BslValidator>>validate` creates and fills me. My users read `findings`, `errors`, `warnings`, `infos`, `findingsOfKind:` and `findingsAbout:`.
 
 ## Examples
 

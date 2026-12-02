@@ -164,20 +164,6 @@ StBaselinerPresenterTest >> requirerLines [
 ]
 
 { #category : 'helpers' }
-StBaselinerPresenterTest >> saveAndCancel [
-	"Ask the presenter to save, and answer the preview it shows after cancelling it"
-
-	| preview |
-	preview := nil.
-	SpWindowSimulateOpenModal
-		value: [ :dialog |
-			preview := dialog presenter.
-			dialog close ]
-		during: [ presenter saveDocument ].
-	^ preview
-]
-
-{ #category : 'helpers' }
 StBaselinerPresenterTest >> selectElement: aName [
 	"Select the element aName in the tree, under its category"
 
@@ -205,22 +191,6 @@ StBaselinerPresenterTest >> sourcesMenuLabels [
 StBaselinerPresenterTest >> testABaselineNotInTheImageHasNoBaselineClassOfTheImage [
 
 	self assert: presenter imageBaselineClass isNil
-]
-
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testAChangedElementIsColored [
-
-	self useStylesOfTheBaseliner.
-	self changeClap.
-	self assert: (presenter colorOf: (self elementNamed: 'Clap')) equals: Color orange
-]
-
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testAChangedElementIsMarked [
-
-	self changeClap.
-	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.1.0) *'.
-	self assert: (presenter labelOf: (self elementNamed: 'Core')) equals: 'Core'
 ]
 
 { #category : 'tests - dependents' }
@@ -391,14 +361,6 @@ StBaselinerPresenterTest >> testAnElementOfTheBaselineHasNoBackground [
 	self assert: (presenter backgroundColorOf: (presenter elementTree itemAtPath: (presenter elementPathOf: 'Clap'))) isNil
 ]
 
-{ #category : 'tests' }
-StBaselinerPresenterTest >> testAnUnchangedElementHasTheUsualColor [
-
-	self useStylesOfTheBaseliner.
-	self changeClap.
-	self assert: (presenter colorOf: (self elementNamed: 'Core')) isNil
-]
-
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testApplyingATransformationShowsTheChangedMethod [
 
@@ -414,21 +376,13 @@ StBaselinerPresenterTest >> testApplyingATransformationUpdatesTheTreeAndTheFindi
 	self deny: (self findingKinds includes: #undeclaredName)
 ]
 
-{ #category : 'tests - release' }
-StBaselinerPresenterTest >> testCancellingTheSaveBeforeReleasingReleasesNothing [
+{ #category : 'tests - editing' }
+StBaselinerPresenterTest >> testApplyingWritesTheChangeToTheBaselineClassAtOnce [
 
-	| release |
 	self useDocumentOnClass.
-	self changeClap.
-	presenter repositoryAccess: BslRecordedRepositoryAccess new.
-	release := nil.
-	SpWindowSimulateOpenModal
-		value: [ :dialog |
-			(dialog presenter isKindOf: SpConfirmDialog) ifTrue: [ dialog beOk ].
-			dialog close ]
-		during: [ release := presenter openRelease ].
-	self assert: release isNil.
-	self assert: presenter model hasUnsavedChanges
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: ((presenter model origin baselineClass >> #baseline:) sourceCode includesSubstring: 'spec package: ''Model''').
+	self assert: presenter undoButton isEnabled
 ]
 
 { #category : 'tests - tags' }
@@ -607,26 +561,13 @@ StBaselinerPresenterTest >> testOpeningTheReleaserOfAProjectWithoutCloneReleases
 	self assert: release model document origin baselineClass identicalTo: BaselineOfMetacello
 ]
 
-{ #category : 'tests - refresh' }
-StBaselinerPresenterTest >> testRefreshAsksBeforeDroppingTheUnsavedChanges [
+{ #category : 'tests - editing' }
+StBaselinerPresenterTest >> testRefreshAfterAChangeShowsIt [
 
 	self useDocumentOnClass.
 	presenter applyTransformation: (BslAddPackage name: 'Model').
-	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter refresh ].
-	self assert: presenter model hasUnsavedChanges
-]
-
-{ #category : 'tests - refresh' }
-StBaselinerPresenterTest >> testRefreshDropsTheUnsavedChangesWhenAccepted [
-
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	SpWindowSimulateOpenModal
-		value: [ :dialog |
-			dialog beOk.
-			dialog close ]
-		during: [ presenter refresh ].
-	self deny: presenter model hasUnsavedChanges
+	presenter refresh.
+	self assert: (((presenter elementsIn: #packages) collect: [ :each | each name ]) includes: 'Model')
 ]
 
 { #category : 'tests - refresh' }
@@ -666,35 +607,6 @@ StBaselinerPresenterTest >> testReleaseOpensTheReleaseWindowOnTheBaseline [
 ]
 
 { #category : 'tests - release' }
-StBaselinerPresenterTest >> testReleasingUnsavedChangesAsksWhetherToSaveThem [
-
-	| asked |
-	self useDocumentOnClass.
-	self changeClap.
-	presenter repositoryAccess: BslRecordedRepositoryAccess new.
-	asked := false.
-	SpWindowSimulateOpenModal
-		value: [ :dialog |
-			asked := asked or: [ dialog presenter isKindOf: SpConfirmDialog ].
-			dialog close ]
-		during: [ presenter openRelease window close ].
-	self assert: asked
-]
-
-{ #category : 'tests - release' }
-StBaselinerPresenterTest >> testReleasingWithoutSavingReleasesTheBaselineAsSaved [
-
-	| release |
-	self useDocumentOnClass.
-	self changeClap.
-	release := self releaseAnswering: false.
-	self assert: presenter model hasUnsavedChanges.
-	self
-		assert: (release model document sourceOf: presenter model baselineSelector)
-		equals: (presenter model savedDocument sourceOf: presenter model baselineSelector)
-]
-
-{ #category : 'tests - release' }
 StBaselinerPresenterTest >> testReleasingWithoutUnsavedChangesAsksNothing [
 
 	| asked |
@@ -706,80 +618,6 @@ StBaselinerPresenterTest >> testReleasingWithoutUnsavedChangesAsksNothing [
 			dialog close ]
 		during: [ presenter openRelease window close ].
 	self deny: asked
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testSavingABaselineWithErrorsWarnsAboutThem [
-
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Extra').
-	self assert: (self saveAndCancel descriptionLabel label includesSubstring: '1 error')
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testSavingABaselineWithoutErrorsDoesNotWarn [
-
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	self deny: (self saveAndCancel descriptionLabel label includesSubstring: 'error')
-]
-
-{ #category : 'tests - release' }
-StBaselinerPresenterTest >> testSavingBeforeReleasingSavesTheChanges [
-
-	| release |
-	self useDocumentOnClass.
-	self changeClap.
-	release := self releaseAnswering: true.
-	self deny: presenter model hasUnsavedChanges.
-	self assert: release model document identicalTo: presenter model
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testSavingChangesNothingWhenCancelled [
-
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	SpWindowSimulateOpenModal value: [ :dialog | dialog close ] during: [ presenter saveDocument ].
-	self assert: presenter model hasUnsavedChanges.
-	self assert: presenter undoButton isEnabled
-]
-
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testSavingRemovesTheMarks [
-
-	self useDocumentOnClass.
-	self changeClap.
-	SpWindowSimulateOpenModal
-		value: [ :dialog |
-			dialog beOk.
-			dialog close ]
-		during: [ presenter saveDocument ].
-	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.1.0)'.
-	self deny: (presenter windowTitle endsWith: '*')
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testSavingShowsTheChangesToSave [
-
-	| preview |
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	preview := self saveAndCancel.
-	self assert: preview diff rightText equals: (presenter model sourceOf: #baseline:).
-	self assert: (preview descriptionLabel label includesSubstring: presenter model origin description)
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testSavingWritesTheChangesWhenAccepted [
-
-	self useDocumentOnClass.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	SpWindowSimulateOpenModal value: [ :dialog | dialog beOk ] during: [ presenter saveDocument ].
-	self deny: presenter model hasUnsavedChanges.
-	self assert: ((presenter model origin baselineClass >> #baseline:) sourceCode includesSubstring: 'spec package: ''Model''').
-	self deny: presenter saveButton isEnabled.
-	self deny: presenter undoButton isEnabled
 ]
 
 { #category : 'tests' }
@@ -1199,33 +1037,6 @@ StBaselinerPresenterTest >> testTheProjectOfAFindingIsTheProjectItIsAbout [
 	self assert: (presenter projectOfFinding: self unpinnedFinding) name equals: 'Clap'
 ]
 
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testTheSaveButtonComesJustAfterTheToolbar [
-
-	| row |
-	row := presenter layout children first.
-	self assert: (row children after: presenter toolbar) identicalTo: presenter editToolbar.
-	self assert: presenter editToolbar leftItems first identicalTo: presenter saveButton
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testTheSaveButtonIsDisabledForADocumentGivenAsText [
-
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	self deny: presenter saveButton isEnabled
-]
-
-{ #category : 'tests - saving' }
-StBaselinerPresenterTest >> testTheSaveButtonIsEnabledWhenThereAreUnsavedChanges [
-
-	self useDocumentOnClass.
-	self deny: presenter saveButton isEnabled.
-	presenter applyTransformation: (BslAddPackage name: 'Model').
-	self assert: presenter saveButton isEnabled.
-	presenter undo.
-	self deny: presenter saveButton isEnabled
-]
-
 { #category : 'tests - selection' }
 StBaselinerPresenterTest >> testTheSelectedElementIsShown [
 
@@ -1297,27 +1108,17 @@ StBaselinerPresenterTest >> testTheTemplateOfAUnaryDoIt [
 	' withCRs
 ]
 
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testTheTitleMarksUnsavedChanges [
-
-	self changeClap.
-	self assert: (presenter windowTitle endsWith: ' *')
-]
-
 { #category : 'tests' }
 StBaselinerPresenterTest >> testTheTitleNamesTheBaseline [
 
 	self assert: (presenter windowTitle includesSubstring: 'BaselineOfProbe')
 ]
 
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testTheTitleOfTheOpenWindowMarksUnsavedChanges [
+{ #category : 'tests - editing' }
+StBaselinerPresenterTest >> testTheTitleOnlyNamesTheBaselineAfterAChange [
 
-	| window |
-	window := presenter open.
-	[
-		self changeClap.
-		self assert: window title equals: presenter windowTitle ] ensure: [ window close ]
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	self assert: presenter windowTitle equals: 'Baseliner: ' , presenter model baselineClassName
 ]
 
 { #category : 'tests - requirers' }
@@ -1341,14 +1142,6 @@ StBaselinerPresenterTest >> testTheTreeHelpSaysWhoDependsDirectlyOnTheSelection 
 	self useGraphGenerators.
 	self selectElement: 'PolyMath'.
 	self assert: (presenter elementTree help includesSubstring: 'Generators depends directly on PolyMath')
-]
-
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testTheTreeShowsTheColorsOfTheElements [
-
-	self useStylesOfTheBaseliner.
-	self changeClap.
-	self assert: (presenter elementTree displayColor value: (self elementNamed: 'Clap')) equals: Color orange
 ]
 
 { #category : 'tests' }
@@ -1385,6 +1178,18 @@ StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 	presenter undo.
 	self assert: self packageNames equals: #( 'Core' 'UI' ).
 	self assert: (self findingKinds includes: #undeclaredName)
+]
+
+{ #category : 'tests - editing' }
+StBaselinerPresenterTest >> testUndoWritesThePreviousMethodBackToTheBaselineClass [
+
+	| original |
+	self useDocumentOnClass.
+	original := (presenter model origin baselineClass >> #baseline:) sourceCode.
+	presenter applyTransformation: (BslAddPackage name: 'Model').
+	presenter undo.
+	self assert: (presenter model origin baselineClass >> #baseline:) sourceCode equals: original.
+	self deny: presenter undoButton isEnabled
 ]
 
 { #category : 'tests - clones' }
@@ -1424,13 +1229,6 @@ StBaselinerPresenterTest >> testWithoutAllTheSummaryCountsTheFindingsShown [
 	presenter selectElementNamed: 'Clap'.
 	presenter allCheckBox state: false.
 	self assert: (presenter summaryLabel label beginsWith: 'No finding')
-]
-
-{ #category : 'tests - unsaved changes' }
-StBaselinerPresenterTest >> testWithoutChangeNothingIsMarked [
-
-	self deny: (presenter windowTitle endsWith: '*').
-	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (v1.0.0)'
 ]
 
 { #category : 'tests - dependents' }

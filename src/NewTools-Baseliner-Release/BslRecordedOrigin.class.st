@@ -9,7 +9,7 @@ BslRecordedOrigin instanceOfClap
 
 ## Usage
 
-Created by `BslRecordedRepositoryAccess>>baselineDocumentNamed:of:`; used by `BslBaselineDocument>>save`, sent by `BslPinStep>>runWith:`.
+Created by `BslRecordedRepositoryAccess>>baselineDocumentNamed:of:`; written to by `BslBaselineDocument>>applyAll:`, sent by `BslPinStep>>runWith:`.
 "
 Class {
 	#name : 'BslRecordedOrigin',

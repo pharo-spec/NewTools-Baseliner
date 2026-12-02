@@ -13,20 +13,20 @@ BslBaselineDocument exampleMetacelloCurrentVersion
 ## Design Rationale
 
 - I keep the definitions, not a version spec: a version spec is resolved for one platform and loses the other `for:do:` blocks, the helper methods, the comments and the layout of the source. Edits are made on the source; the version spec is computed again when needed.
-- A baseline read from the image or given as text goes through the same path (Monticello definitions, then the sandbox), so both are checked the same way and neither is installed. Only a baseline of the image can be saved: text is for examples and tests.
-- `onClass:` reads the definitions of an installed class: the class itself is neither run nor changed.
+- A baseline read from the image or given as text goes through the same path (Monticello definitions, then the sandbox), so both are checked the same way and neither is installed. Only a baseline of the image is written to: text is for examples and tests.
+- `onClass:` reads the definitions of an installed class, which is never run. Each change is written to it at once, by its origin (`BslClassOrigin`): there is no state where the document and the class differ, so nothing can be lost or forgotten in a window.
 
 ## Usage
 
 1. Created by `onClass:` (an installed `BaselineOf`) or `onTonelString:` (Tonel text, without origin). Each signals `BslInvalidBaseline` when the source has no class or no method with the `<baseline>` pragma.
 2. Asked for its `selectors`, `sourceOf:`, `baselineSelector`, `mentionedAttributes`, `profiles`, and `versionFor:` a profile or `currentVersion`.
-3. Changed by `apply:` a transformation (`BslTransformation`, the fixes of the findings and the actions of the Baseliner), and changed back by `undo`; `appliedTransformations` and `canUndo` tell what can be undone.
-4. `unsavedChanges` answers the `BslMethodChange`s since it was read or last saved, and `save` writes them back to its `origin` (a `BslOrigin`), then empties its history: what is saved is no longer undone.
+3. Changed by `apply:` a transformation (`BslTransformation`, the fixes of the findings and the actions of the Baseliner) or `applyAll:` several in one write, and changed back by `undo`; `appliedTransformations` and `canUndo` tell what can be undone.
+4. Each of these writes the methods it changes (`BslMethodChange`s) to its `origin` (a `BslOrigin`) at once, all or nothing: when the origin refuses (`BslCannotSave`, a method changed elsewhere), the document is left as it was.
 
 ## Implementation Notes
 
 - `baselineClass` and the declarations are computed once and cached: reading the sandbox compiles every method. `apply:` and `undo` replace my definitions and forget both, so they are read again from the new source.
-- My history keeps the previous definitions of each applied transformation: undo restores them, it does not compute an inverse transformation.
+- My history keeps the previous definitions of each application: undo restores them and writes the difference back, it does not compute an inverse transformation.
 - Only the instance side methods of the baseline class count (`methodDefinitions`); the extensions its package makes to other classes are left out, as the sandbox does.
 - `mentionedAttributes` reads only literal attributes of `for:do:` (a symbol or an array of symbols).
 "
@@ -38,8 +38,7 @@ Class {
 		'origin',
 		'baselineClass',
 		'collector',
-		'history',
-		'savedDefinitions'
+		'history'
 	],
 	#category : 'NewTools-Baseliner-Core',
 	#package : 'NewTools-Baseliner-Core'
@@ -214,17 +213,29 @@ BaselineOfDemo >> baseline: spec [
 BslBaselineDocument >> appliedTransformations [
 	"The transformations applied to me and not undone, the oldest first"
 
-	^ self history collect: [ :each | each key ]
+	^ self history flatCollect: [ :each | each key ]
 ]
 
 { #category : 'editing' }
 BslBaselineDocument >> apply: aTransformation [
-	"Change my method sources as aTransformation says (changesIn:), and keep it in my history so that undo can take it back. The transformation signals an error, and nothing changes, when it does not apply"
+	"Change my method sources as aTransformation says (changesIn:), write the changed methods to my origin at once, and keep it in my history so that undo can take it back. Nothing changes when the transformation does not apply (it signals an error) or when my origin refuses the changes (BslCannotSave)"
 
-	| changes |
-	changes := aTransformation changesIn: self.
-	self history addLast: aTransformation -> definitions.
-	self setDefinitions: (definitions collect: [ :each | self definition: each changedBy: changes ])
+	self applyAll: { aTransformation }
+]
+
+{ #category : 'editing' }
+BslBaselineDocument >> applyAll: someTransformations [
+	"Apply someTransformations in order and write the methods they change to my origin at once, in one write: all or nothing. They are undone together"
+
+	| previous |
+	previous := definitions.
+	[
+		someTransformations do: [ :each |
+			| changes |
+			changes := each changesIn: self.
+			self setDefinitions: (definitions collect: [ :definition | self definition: definition changedBy: changes ]) ].
+		self write: (self changesFrom: previous to: definitions) ] ifCurtailed: [ self setDefinitions: previous ].
+	self history addLast: someTransformations asArray -> previous
 ]
 
 { #category : 'private' }
@@ -265,15 +276,19 @@ BslBaselineDocument >> canUndo [
 	^ self history isNotEmpty
 ]
 
-{ #category : 'saving' }
-BslBaselineDocument >> changedElementNames [
-	"The names of the packages, groups and projects whose declarations differ from those read or last saved, the added ones included: what saving would change. A removed element is not named: it is no longer shown"
+{ #category : 'private' }
+BslBaselineDocument >> changesFrom: oldDefinitions to: newDefinitions [
+	"One BslMethodChange per method of my baseline class whose source differs between oldDefinitions and newDefinitions, in the order of newDefinitions"
 
-	| current saved |
-	self hasUnsavedChanges ifFalse: [ ^ Set new ].
-	current := self signaturesOf: self declarations.
-	saved := self signaturesOf: self savedDocument declarations.
-	^ (current keys select: [ :each | (current at: each) ~= (saved at: each ifAbsent: [ nil ]) ]) asSet
+	| old |
+	old := self methodDefinitionsIn: oldDefinitions.
+	^ (self methodDefinitionsIn: newDefinitions)
+		  collect: [ :each |
+			  BslMethodChange
+				  selector: each selector
+				  oldSource: (old detect: [ :definition | definition selector = each selector ]) source
+				  newSource: each source ]
+		  thenReject: [ :each | each oldSource = each newSource ]
 ]
 
 { #category : 'accessing' }
@@ -348,12 +363,6 @@ BslBaselineDocument >> definitions [
 	^ definitions
 ]
 
-{ #category : 'saving' }
-BslBaselineDocument >> hasUnsavedChanges [
-
-	^ self unsavedChanges isNotEmpty
-]
-
 { #category : 'private - editing' }
 BslBaselineDocument >> history [
 
@@ -392,7 +401,7 @@ BslBaselineDocument >> methodDefinitionsIn: aCollectionOfDefinitions [
 
 { #category : 'accessing' }
 BslBaselineDocument >> origin [
-	"Where I was read from, and where saving writes me back: a plain BslOrigin, which cannot save, when I was given as text"
+	"Where I was read from, and where each change is written at once: a plain BslOrigin, which keeps nothing, when I was given as text"
 
 	^ origin
 ]
@@ -429,26 +438,6 @@ BslBaselineDocument >> sandbox [
 	^ MetacelloMVSBaselineSandbox onDefinitions: definitions repository: (origin repositoryDescription ifNil: [ '' ])
 ]
 
-{ #category : 'saving' }
-BslBaselineDocument >> save [
-	"Write my unsaved changes back to my origin, and end my history: what is saved is no longer undone. Signals BslCannotSave, and saves nothing, when my origin cannot be written or changed since I read it"
-
-	| changes |
-	origin canSave ifFalse: [ BslCannotSave signal: 'The baseline was given as text: there is nowhere to save it' ].
-	changes := self unsavedChanges.
-	changes ifEmpty: [ ^ self ].
-	origin save: changes of: self.
-	savedDefinitions := definitions.
-	self history removeAll
-]
-
-{ #category : 'saving' }
-BslBaselineDocument >> savedDocument [
-	"A document on my sources as read or last saved, from my origin: the baseline without my unsaved changes"
-
-	^ self class onDefinitions: savedDefinitions origin: origin
-]
-
 { #category : 'accessing' }
 BslBaselineDocument >> selectors [
 
@@ -468,24 +457,9 @@ BslBaselineDocument >> setDefinitions: aCollection [
 BslBaselineDocument >> setDefinitions: aCollection origin: anOrigin [
 
 	definitions := aCollection asArray.
-	savedDefinitions := definitions.
 	origin := anOrigin.
 	self classDefinition.
 	self baselineSelector
-]
-
-{ #category : 'private - saving' }
-BslBaselineDocument >> signaturesOf: someDeclarations [
-	"For each name declared, its declarations as texts comparing equal when they declare the same thing: where, for which attributes, and the formatted code, so that a method reformatted by a transformation does not change them"
-
-	^ (someDeclarations groupedBy: [ :each | each name ]) collect: [ :declarations |
-		  declarations
-			  collect: [ :each |
-				  {
-					  each selector.
-					  each attributeLevels.
-					  each node formattedCode } ]
-			  as: Array ]
 ]
 
 { #category : 'accessing' }
@@ -496,24 +470,15 @@ BslBaselineDocument >> sourceOf: aSelector [
 
 { #category : 'editing' }
 BslBaselineDocument >> undo [
-	"Take back the last transformation applied; do nothing when there is none"
+	"Take back the last transformations applied, writing the methods they changed back to my origin; do nothing when there is none. Nothing changes when my origin refuses (BslCannotSave), for example when a method was changed elsewhere since"
 
+	| current |
 	self canUndo ifFalse: [ ^ self ].
-	self setDefinitions: self history removeLast value
-]
-
-{ #category : 'saving' }
-BslBaselineDocument >> unsavedChanges [
-	"One BslMethodChange per method whose source differs from the one read or last saved, in the order of my methods"
-
-	| saved |
-	saved := self methodDefinitionsIn: savedDefinitions.
-	^ self methodDefinitions
-		  collect: [ :each |
-			  | old |
-			  old := saved detect: [ :definition | definition selector = each selector ].
-			  BslMethodChange selector: each selector oldSource: old source newSource: each source ]
-		  thenReject: [ :each | each oldSource = each newSource ]
+	current := definitions.
+	[
+		self setDefinitions: self history last value.
+		self write: (self changesFrom: current to: definitions) ] ifCurtailed: [ self setDefinitions: current ].
+	self history removeLast
 ]
 
 { #category : 'reading' }
@@ -521,4 +486,12 @@ BslBaselineDocument >> versionFor: aProfile [
 	"The version spec my baseline method builds under aProfile"
 
 	^ aProfile versionOf: self baselineClass
+]
+
+{ #category : 'private' }
+BslBaselineDocument >> write: someChanges [
+	"Write someChanges to my origin when it can be written: a document given as text only keeps them"
+
+	someChanges ifEmpty: [ ^ self ].
+	origin canSave ifTrue: [ origin save: someChanges of: self ]
 ]

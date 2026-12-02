@@ -9,7 +9,7 @@ StBaselinerChangesPresenter exampleAddRequirement
 
 ## Usage
 
-`StBaselinerPresenter` creates me and opens me in a modal window: `previewAndApply:` fills me with `transformation:document:` (which signals `BslTransformationRefused` when the transformation does not apply), with Apply and Cancel buttons; `saveDocument` fills me with `description:changes:` and the unsaved changes of the document, with Save and Cancel buttons. I change nothing.
+`StBaselinerPresenter` creates me and opens me in a modal window: `previewAndApply:` fills me with `transformation:document:` (which signals `BslTransformationRefused` when the transformation does not apply), with Apply and Cancel buttons; `description:changes:` fills me with a description and a list of `BslMethodChange`s. I change nothing.
 "
 Class {
 	#name : 'StBaselinerChangesPresenter',

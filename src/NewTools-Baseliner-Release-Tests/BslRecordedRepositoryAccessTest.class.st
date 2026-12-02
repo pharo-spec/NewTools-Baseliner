@@ -50,24 +50,23 @@ BslRecordedRepositoryAccessTest >> setUp [
 ]
 
 { #category : 'tests' }
-BslRecordedRepositoryAccessTest >> testBaselineCheckedOut [
-
-	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
-	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Commands''').
-	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
-]
-
-{ #category : 'tests - writing' }
-BslRecordedRepositoryAccessTest >> testBaselineDocumentIsSavedAtTheHead [
+BslRecordedRepositoryAccessTest >> testAChangedBaselineDocumentIsSavedAtTheHead [
 
 	| document |
 	access repository: self clap baseline: (self clapBaselineDeclaring:
 		 'spec baseline: ''Commander'' with: [ spec repository: ''github://pharo-contributions/Commander:v2.0.0/src'' ]').
 	document := access baselineDocumentNamed: 'Clap' of: self clap.
 	document apply: (BslSetProjectRepository project: 'Commander' repository: 'github://pharo-contributions/Commander:v2.0.1/src').
-	document save.
 	self assert: ((self baselineSourceIn: (access baselineNamed: 'Clap' of: self clap)) includesSubstring: 'Commander:v2.0.1').
 	self assert: access actions asArray equals: #( 'save BaselineOfClap of Clap' )
+]
+
+{ #category : 'tests' }
+BslRecordedRepositoryAccessTest >> testBaselineCheckedOut [
+
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Core''') at: 'v1.0.0'.
+	access repository: self clap baseline: (self clapBaselineDeclaring: 'spec package: ''Clap-Commands''').
+	self assert: (self packagesOf: (access baselineNamed: 'Clap' of: self clap)) equals: #( 'Clap-Commands' )
 ]
 
 { #category : 'tests - writing' }
