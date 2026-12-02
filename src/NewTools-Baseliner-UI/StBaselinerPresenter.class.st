@@ -188,23 +188,27 @@ StBaselinerPresenter >> actionsForPackage: aSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsForProject: aSpec [
+	"The actions on the project aSpec; removing the source folder of its repository only when it is on GitHub or GitLab and names one"
 
-	| name |
+	| name repository actions |
 	name := aSpec name.
-	^ {
-		  ('Set the repository...' -> [
-			   (self
-				    request: 'Repository of the project, with a version'
-				    initialAnswer:
-				    (aSpec referencedSpec repositoryDescriptions ifEmpty: [ '' ] ifNotEmpty: [ :descriptions | descriptions first ]))
-				   ifNotNil: [ :repository | BslSetProjectRepository project: name repository: repository ] ]).
-		  ('Change the version...' -> [ self changeTagTransformationFor: aSpec ]).
-		  ('Groups to load...' -> [
-			   (self
-				    request: 'Groups of the project to load, separated by spaces; none for its default group'
-				    initialAnswer: (' ' join: (aSpec referencedSpec loads ifNil: [ #(  ) ]))) ifNotNil: [ :text |
-				   BslSetProjectLoads project: name loads: (text substrings: ' ') ] ]).
-		  ('Remove the project' -> [ BslRemoveProject name: name ]) }
+	repository := aSpec referencedSpec repositoryDescriptions ifEmpty: [ nil ] ifNotEmpty: [ :descriptions | descriptions first ].
+	actions := OrderedCollection new.
+	actions add: 'Set the repository...' -> [
+		(self request: 'Repository of the project, with a version' initialAnswer: (repository ifNil: [ '' ])) ifNotNil: [ :newRepository |
+			BslSetProjectRepository project: name repository: newRepository ] ].
+	(repository ifNotNil: [ BslRemoveRepositoryPath pathOf: repository ]) ifNotNil: [ :path |
+		actions add: ('Remove the source folder ''{1}'' from the repository' format: { path })
+			-> [ BslRemoveRepositoryPath project: name repository: repository ] ].
+	actions
+		add: 'Change the version...' -> [ self changeTagTransformationFor: aSpec ];
+		add: 'Groups to load...' -> [
+			(self
+				 request: 'Groups of the project to load, separated by spaces; none for its default group'
+				 initialAnswer: (' ' join: (aSpec referencedSpec loads ifNil: [ #(  ) ]))) ifNotNil: [ :text |
+					BslSetProjectLoads project: name loads: (text substrings: ' ') ] ];
+		add: 'Remove the project' -> [ BslRemoveProject name: name ].
+	^ actions asArray
 ]
 
 { #category : 'private - menus' }
