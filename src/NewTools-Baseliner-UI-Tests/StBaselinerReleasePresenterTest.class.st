@@ -489,7 +489,7 @@ StBaselinerReleasePresenterTest >> useTreeWithZorkOn: aRepository [
 		demoRecord: 'Clap'
 		in: access
 		commits: #( 'First' )
-		declaring: ('spec baseline: ''Zork'' with: [ spec repository: ''{1}'' ].' format: { aRepository }).
+		declaring: ('spec project: ''Zork'' with: [ spec className: ''BaselineOfZork''; repository: ''{1}'' ].' format: { aRepository }).
 	rootDeclarations := BslReleaseTree demoPin: 'Clap' at: 'v1.0.0'.
 	BslReleaseTree
 		demoRecord: 'Root'

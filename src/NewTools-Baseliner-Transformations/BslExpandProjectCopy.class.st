@@ -71,6 +71,30 @@ BslExpandProjectCopy >> copiesIn: aSourceEditor [
 	^ copies
 ]
 
+{ #category : 'private' }
+BslExpandProjectCopy >> declarationTextOf: aNode in: aSelector with: aSourceEditor [
+	"The text of the project:with: declaration replacing aNode, a project:copyFrom:with: declaration: its statements, the last one a message to the spec extended into a cascade with the properties of the source, otherwise followed by a statement setting them"
+
+	| block messages texts statements last specName |
+	specName := aSourceEditor specName.
+	block := aNode arguments last.
+	messages := self specMessagesIn: block with: aSourceEditor.
+	texts := self propertiesIn: aSourceEditor except: (messages collect: [ :message | message selector ] as: Set).
+	statements := (block body statements collect: [ :statement | aSourceEditor textOf: statement in: aSelector ]) asOrderedCollection.
+	texts ifNotEmpty: [
+		last := block body statements ifEmpty: [ nil ] ifNotEmpty: [ :all | all last ].
+		(last isNotNil and: [
+			 messages includes: (last isCascade
+				  ifTrue: [ last messages last ]
+				  ifFalse: [ last ]) ])
+			ifTrue: [ statements addLast: statements removeLast , '; ' , ('; ' join: texts) ]
+			ifFalse: [ statements addLast: specName , ' ' , ('; ' join: texts) ] ].
+	^ '{1} project: {2} with: [ {3} ]' format: {
+		  aNode receiver name.
+		  (aSourceEditor textOf: aNode arguments first in: aSelector).
+		  ('. ' join: statements) }
+]
+
 { #category : 'printing' }
 BslExpandProjectCopy >> description [
 
@@ -79,43 +103,33 @@ BslExpandProjectCopy >> description [
 
 { #category : 'applying' }
 BslExpandProjectCopy >> editWith: aSourceEditor [
-	"In each declaration of my project, remove copyFrom: and add to its block the properties of the source it does not set"
+	"Replace each declaration of my project by a project:with: declaration, the properties of the source it does not set added to its block, formatted and indented as the line it replaces"
 
 	(self copiesIn: aSourceEditor) do: [ :each |
-		| node block messages texts last |
+		| node |
 		node := aSourceEditor nodeOf: each.
-		block := node arguments last.
-		aSourceEditor
-			replaceFrom: node keywordsPositions second
-			to: node keywordsPositions third - 1
-			in: each selector
-			with: ''.
-		messages := self specMessagesIn: block with: aSourceEditor.
-		texts := self propertiesIn: aSourceEditor except: (messages collect: [ :message | message selector ] as: Set).
-		texts ifNotEmpty: [
-			last := block body statements ifEmpty: [ nil ] ifNotEmpty: [ :statements | statements last ].
-			(last isNotNil and: [
-				 messages includes: (last isCascade
-					  ifTrue: [ last messages last ]
-					  ifFalse: [ last ]) ])
-				ifTrue: [
-					aSourceEditor
-						insert: (String streamContents: [ :stream |
-							 texts do: [ :text |
-								 stream
-									 nextPutAll: '; ';
-									 nextPutAll: text ] ])
-						at: last stop + 1
-						in: each selector ]
-				ifFalse: [
-					aSourceEditor
-						appendStatement: (String streamContents: [ :stream |
-							 stream
-								 nextPutAll: aSourceEditor specName;
-								 space.
-							 texts do: [ :text | stream nextPutAll: text ] separatedBy: [ stream nextPutAll: '; ' ] ])
-						to: block
-						in: each selector ] ] ]
+		aSourceEditor replace: node in: each selector with: (self
+			 formatted: (self declarationTextOf: node in: each selector with: aSourceEditor)
+			 at: node start
+			 in: each selector
+			 with: aSourceEditor) ]
+]
+
+{ #category : 'private' }
+BslExpandProjectCopy >> formatted: aString at: aPosition in: aSelector with: aSourceEditor [
+	"aString, an expression, formatted by the formatter of Pharo, its lines after the first indented as the line of aPosition, with the line ending of the method"
+
+	| indentation newline lines |
+	indentation := aSourceEditor indentationAt: aPosition in: aSelector.
+	newline := aSourceEditor newlineIn: aSelector.
+	lines := (OCParser parseExpression: aString) formattedCode lines.
+	^ String streamContents: [ :stream |
+		  stream nextPutAll: lines first.
+		  lines allButFirst do: [ :line |
+			  stream
+				  nextPutAll: newline;
+				  nextPutAll: indentation;
+				  nextPutAll: line ] ]
 ]
 
 { #category : 'accessing' }

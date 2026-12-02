@@ -148,15 +148,31 @@ BslReleaseTreeTest >> testComputedRepository [
 		'BaselineOfRoot computes its repository instead of writing it as a string: a release replaces the repository by one with the new version, and would lose the computation. Write the repository as a literal string in BaselineOfRoot.'
 ]
 
-{ #category : 'tests - not supported' }
-BslReleaseTreeTest >> testDeclaredWithProject [
+{ #category : 'tests - declarations' }
+BslReleaseTreeTest >> testDeclaredWithBaselineIsAWarning [
 
+	| clap |
 	self clapNeedingRelease.
-	self
-		assert: (self reasonOfClapDeclaredAs:
-			 'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://pharo-contributions/Clap:v1.0.0/src'' ].')
-		equals:
-		'BaselineOfRoot declares it without spec baseline: ''Clap'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new version. Declare it that way in BaselineOfRoot.'
+	clap := (self treeDeclaring:
+		         'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/Clap:v1.0.0/src'' ].') nodeNamed:
+		        'Clap'.
+	self assert: clap state equals: #needsRelease.
+	self assert: clap isSelectable.
+	self assert: clap warnings size equals: 1.
+	self assert: (clap stateText includesSubstring:
+		 '(warning: BaselineOfRoot declares it with spec baseline: ''Clap'' with: [ ... ]; prefer spec project:')
+]
+
+{ #category : 'tests - declarations' }
+BslReleaseTreeTest >> testDeclaredWithProjectIsTheMainForm [
+
+	| clap |
+	self clapNeedingRelease.
+	clap := (self treeDeclaring:
+		         'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://pharo-contributions/Clap:v1.0.0/src'' ].')
+		        nodeNamed: 'Clap'.
+	self assert: clap state equals: #needsRelease.
+	self assert: clap warnings isEmpty
 ]
 
 { #category : 'tests - not supported' }
@@ -367,7 +383,7 @@ BslReleaseTreeTest >> testDependencyWithUnknownRights [
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap isSelectable.
 	self assert: clap isRightsUnknown.
-	self assert: clap stateText equals: 'needs release: 2 commits after v1.0.0 (push rights unknown)'
+	self assert: clap stateText equals: 'needs release: 2 commits after v1.0.0 (warning: push rights unknown)'
 ]
 
 { #category : 'tests - selection' }
@@ -388,7 +404,18 @@ BslReleaseTreeTest >> testDetailText [
 	access repository: (self urlOf: 'Clap') pushRights: #unknown.
 	tree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0').
 	self assert: tree root detailText equals: 'v1.0.0'.
-	self assert: (tree nodeNamed: 'Clap') detailText equals: '2 commits after v1.0.0 (push rights unknown)'
+	self assert: (tree nodeNamed: 'Clap') detailText equals: '2 commits after v1.0.0 (warning: push rights unknown)'
+]
+
+{ #category : 'tests - declarations' }
+BslReleaseTreeTest >> testErrorsAreFindingsThatPreventARelease [
+
+	| clap |
+	self clapNeedingRelease.
+	clap := (self treeDeclaring: 'spec baseline: ''Clap'' with: [ spec repository: ''gitlab://pharo-contributions/Clap:v1.0.0/src'' ].') nodeNamed: 'Clap'.
+	self assert: (clap errors collect: [ :each | each kind ]) asArray equals: #( #notSupported ).
+	self assert: clap reason equals: clap errors first text.
+	self deny: clap isSelectable
 ]
 
 { #category : 'tests - not supported' }
@@ -736,4 +763,16 @@ BslReleaseTreeTest >> testVersionTagsNotStrictBelowTheCurrentAreIgnored [
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap state equals: #needsRelease.
 	self assert: clap currentTag name equals: 'v1.0.0'
+]
+
+{ #category : 'tests - declarations' }
+BslReleaseTreeTest >> testWarningsAreFindingsThatDoNotPreventARelease [
+
+	| clap |
+	self clapNeedingRelease.
+	clap := (self treeDeclaring: 'spec baseline: ''Clap'' with: [ spec repository: ''github://pharo-contributions/Clap:v1.0.0/src'' ].') nodeNamed: 'Clap'.
+	self assert: (clap warnings collect: [ :each | each kind ]) asArray equals: #( #baselineDeclaration ).
+	self assert: (clap warnings allSatisfy: [ :each | each class = BslFinding and: [ each subject = 'Clap' ] ]).
+	self assert: clap errors isEmpty.
+	self assert: clap isSelectable
 ]

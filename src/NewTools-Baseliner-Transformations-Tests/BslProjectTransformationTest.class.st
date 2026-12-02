@@ -33,25 +33,30 @@ BslProjectTransformationTest >> testAddingAProjectWithADeclaredNameIsRefused [
 { #category : 'tests - copies' }
 BslProjectTransformationTest >> testExpandACopyKeepsWhatItSets [
 
+	| changes |
 	document := self documentDeclaring:
 		            #( 'spec project: ''W'' with: [ spec className: ''BaselineOfW''; loads: #( ''Core'' ); repository: ''github://o/w:v1.0.0/src'' ].'
 		               'spec project: ''W Tests'' copyFrom: ''W'' with: [ spec loads: #( ''Tests'' ) ].' ).
-	self
-		assert: (BslExpandProjectCopy project: 'W Tests')
-		gives:
-			#( 'spec project: ''W'' with: [ spec className: ''BaselineOfW''; loads: #( ''Core'' ); repository: ''github://o/w:v1.0.0/src'' ].'
-			   'spec project: ''W Tests'' with: [ spec loads: #( ''Tests'' ); className: ''BaselineOfW''; repository: ''github://o/w:v1.0.0/src'' ].' )
+	changes := (BslExpandProjectCopy project: 'W Tests') changesIn: document.
+	self assert: (changes first newSource includesSubstring: 'spec project: ''W Tests'' with: [
+			spec
+				loads: #( ''Tests'' );
+				className: ''BaselineOfW'';
+				repository: ''github://o/w:v1.0.0/src'' ].')
 ]
 
 { #category : 'tests - copies' }
 BslProjectTransformationTest >> testExpandACopyOfABaseline [
 
+	| changes |
 	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
 		               'spec project: ''W Tests'' copyFrom: ''W'' with: [ spec loads: #( ''Tests'' ) ].' ).
-	self
-		assert: (BslExpandProjectCopy project: 'W Tests')
-		gives: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].'
-			   'spec project: ''W Tests'' with: [ spec loads: #( ''Tests'' ); className: ''BaselineOfW''; repository: ''github://o/w:v1.0.0/src'' ].' )
+	changes := (BslExpandProjectCopy project: 'W Tests') changesIn: document.
+	self assert: (changes first newSource includesSubstring: 'spec project: ''W Tests'' with: [
+			spec
+				loads: #( ''Tests'' );
+				className: ''BaselineOfW'';
+				repository: ''github://o/w:v1.0.0/src'' ].')
 ]
 
 { #category : 'tests - copies' }

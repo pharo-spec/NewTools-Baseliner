@@ -65,9 +65,9 @@ BslReleaseTestCase >> commanderNeedingRelease [
 
 { #category : 'helpers' }
 BslReleaseTestCase >> pin: aProjectName at: aTagName [
-	"The declaration of a well-behaved dependency on aProjectName, pinned to aTagName"
+	"The declaration of a well-behaved dependency on aProjectName, pinned to aTagName, in the main form project:with:"
 
-	^ 'spec baseline: ''{1}'' with: [ spec repository: ''{2}:{3}/src'' ].' format: {
+	^ 'spec project: ''{1}'' with: [ spec className: ''BaselineOf{1}''; repository: ''{2}:{3}/src'' ].' format: {
 		  aProjectName.
 		  (self urlOf: aProjectName).
 		  aTagName }

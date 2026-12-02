@@ -38,7 +38,7 @@ They run in this order; the first that fails decides the state of the project an
 A reason is written for the user, who reads it in the release window: it says what is wrong, why a release needs it, and what to change, naming the baseline to edit (`BaselineOfRoot pins it to master, which is not a tag of ... In BaselineOfRoot, pin it to an existing vX.Y.Z tag.`). The tests of `BslReleaseTreeTest` give the reason of each check.
 
 Declaration, in the baseline of the parent, by `literalRepositoryOf:in:` and `declare:in:`; each fails as ""not supported yet"" (stop, except 8):
-1. declared with `spec baseline: 'X' with: [ ... ]`, the form a release can edit;
+1. declared with `spec project: 'X' with: [ spec className: 'BaselineOfX'; ... ]`, the main form, or with `spec baseline: 'X' with: [ ... ]`, accepted with a warning that does not prevent the release (`BslReleaseNode>>warnings`, shown after its state);
 2. its block sends `repository:`;
 3. the repository is a literal string, so that a release can replace it;
 4. every declaration of the project names the same repository;
@@ -114,7 +114,7 @@ BslReleaseTree class >> demoBaselineOf: aProjectName declaring: aString [
 { #category : 'private - demo' }
 BslReleaseTree class >> demoPin: aProjectName at: aTagName [
 
-	^ 'spec baseline: ''{1}'' with: [ spec repository: ''{2}:{3}/src'' ].' format: {
+	^ 'spec project: ''{1}'' with: [ spec className: ''BaselineOf{1}''; repository: ''{2}:{3}/src'' ].' format: {
 		  aProjectName.
 		  (self demoUrlOf: aProjectName).
 		  aTagName }
@@ -165,7 +165,7 @@ BslReleaseTree class >> instanceRecorded [
 		in: access
 		commits: #( 'First' 'Fix the parser' 'Add an option' )
 		declaring: (self demoPin: 'Commander' at: 'v1.0.0')
-			, 'spec baseline: ''Shapes'' with: [ spec repository: ''gitlab://pharo-contributions/Shapes:v1.0.0'' ].'.
+			, 'spec project: ''Shapes'' with: [ spec className: ''BaselineOfShapes''; repository: ''gitlab://pharo-contributions/Shapes:v1.0.0'' ].'.
 	rootDeclarations := self demoPin: 'Clap' at: 'v1.0.0'.
 	self
 		demoRecord: 'Root'
@@ -231,20 +231,29 @@ BslReleaseTree >> baselineClassOf: aNode [
 
 { #category : 'private - building' }
 BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
-	"Declaration check 1 of the class comment: aDocument declares aNode only with spec baseline: 'X' with: [ ... ], the form a release can edit (not project:with:, nor baseline: alone). Answer those declarations, or nil when aNode is not supported"
+	"Declaration check 1 of the class comment: aDocument declares aNode with spec project: 'X' with: [ ... ], the main form, or spec baseline: 'X' with: [ ... ], accepted with a warning finding (not baseline: alone, nor a copy). Answer those declarations, or nil when aNode is not supported"
 
 	| declarations |
 	declarations := aDocument declarations select: [ :each | each isProject and: [ each name = aNode name ] ].
 	(declarations isNotEmpty and: [
-		 declarations allSatisfy: [ :each | each node selector = #baseline:with: and: [ each node arguments last isBlock ] ] ])
-		ifFalse: [
+		 declarations allSatisfy: [ :each |
+			 (#( #project:with: #baseline:with: ) includes: each node selector) and: [ each node arguments last isBlock ] ] ]) ifFalse: [
 			^ self
 				  notSupported: aNode
 				  because:
-					  ('{1} declares it without spec baseline: ''{2}'' with: [ spec repository: ''...'' ], the only form a release can edit to pin a new version. Declare it that way in {1}.'
+					  ('{1} declares it without spec project: ''{2}'' with: [ spec className: ''BaselineOf{2}''; repository: ''...'' ], the form a release edits to pin a new version. Declare it that way in {1}.'
 						   format: {
 							   aDocument baselineClassName.
 							   aNode name }) ].
+	(declarations anySatisfy: [ :each | each node selector = #baseline:with: ]) ifTrue: [
+		aNode addFinding: (BslFinding
+			 warningKind: #baselineDeclaration
+			 subject: aNode name
+			 text:
+				 ('{1} declares it with spec baseline: ''{2}'' with: [ ... ]; prefer spec project: ''{2}'' with: [ spec className: ''BaselineOf{2}''; repository: ''...'' ]'
+					  format: {
+						  aDocument baselineClassName.
+						  aNode name })) ].
 	^ declarations
 ]
 
@@ -293,8 +302,9 @@ BslReleaseTree >> buildTree [
 
 { #category : 'private - building' }
 BslReleaseTree >> check: aNode declaredBy: aParent as: aDeclaredNode [
-	"Check 8 of the class comment. aNode, met already, is declared again by aParent as aDeclaredNode (the declaration checks done): aNode becomes not supported when this declaration fails them, or pins another version than the first parent. Choosing between two pins is a resolution, left to MVS in phase 2"
+	"Check 8 of the class comment. aNode, met already, is declared again by aParent as aDeclaredNode (the declaration checks done): aNode takes the warnings of this declaration, and becomes not supported when it fails them, or pins another version than the first parent. Choosing between two pins is a resolution, left to MVS in phase 2"
 
+	aDeclaredNode warnings do: [ :each | aNode addFinding: each ].
 	aDeclaredNode isNotSupported ifTrue: [ ^ aNode beNotSupported: aDeclaredNode reason ].
 	aNode pinnedTagName = aDeclaredNode pinnedTagName ifTrue: [ ^ self ].
 	aNode beNotSupported:
@@ -434,12 +444,16 @@ BslReleaseTree >> dropChoicesNoLongerSelectable [
 ]
 
 { #category : 'private - evaluating' }
-BslReleaseTree >> errorTextsOf: aDocument [
-	"For check 15 of the class comment: the errors a validator without package organizer finds in aDocument, i.e. at level 1, inside the baseline only. A baseline that cannot even be validated has that as its error"
+BslReleaseTree >> errorsOf: aDocument [
+	"For check 15 of the class comment: the error findings a validator without package organizer finds in aDocument, i.e. at level 1, inside the baseline only. A baseline that cannot even be validated has that as its error"
 
-	^ [ (BslValidator on: aDocument) validate errors collect: [ :each | each text ] ]
+	^ [ (BslValidator on: aDocument) validate errors asArray ]
 		  on: Error
-		  do: [ :error | { ('cannot be read: ' , error messageText) } ]
+		  do: [ :error |
+			  { (BslFinding
+				   errorKind: #unreadableBaseline
+				   subject: aDocument baselineClassName
+				   text: 'cannot be read: ' , error messageText) } ]
 ]
 
 { #category : 'private - evaluating' }
@@ -465,8 +479,11 @@ BslReleaseTree >> evaluate: aNode releasing: aDocument [
 
 	| errors rights |
 	self readCommitsOf: aNode.
-	errors := self errorTextsOf: aDocument.
-	errors ifNotEmpty: [ ^ aNode beWithErrors: errors first ].
+	errors := self errorsOf: aDocument.
+	errors ifNotEmpty: [
+		aNode beWithErrors: errors first text.
+		errors allButFirst do: [ :each | aNode addFinding: each ].
+		^ self ].
 	(self isReady: aNode) ifFalse: [ ^ self ].
 	(aNode currentTag isNotNil and: [ aNode commits isEmpty ]) ifTrue: [ ^ aNode beUpToDate ].
 	rights := access pushRightsOf: aNode projectUrl.

@@ -820,7 +820,7 @@ StBaselinerPresenter >> initializeToolbar [
 			            label: 'Validate';
 			            icon: (self iconNamed: #smallOk);
 			            help: 'Check the baseline under the selected profile; under the profile of this image, also against the code of its packages loaded in the image (missing, indirect and unused requires)';
-			            action: [ self validateBaseline ];
+			            action: [ self validateAndReport ];
 			            yourself);
 		           add: (self newToolbarButton
 			            label: 'Release...';
@@ -1565,6 +1565,18 @@ StBaselinerPresenter >> updateProfileWarning [
 				 format: {
 					 BslProfile current name.
 					 self profile name } ])
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> validateAndReport [
+	"The Validate button: validate the baseline under the selected profile and tell the user the outcome, even when there is no finding"
+
+	self validateBaseline.
+	report ifNil: [ ^ self ].
+	self inform: ('{1}: {2} under {3}' format: {
+		 self model baselineClassName.
+		 summaryLabel label.
+		 self profile name })
 ]
 
 { #category : 'actions' }

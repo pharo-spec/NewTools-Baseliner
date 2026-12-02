@@ -11,6 +11,8 @@ My state is one of the following; the class comment of `BslReleaseTree` lists th
 - `#hasErrors`: my baseline has errors at level 1; the reason is the first one.
 - `#notSupported`: I am not a well-behaved project yet, and the reason says why; my parents keep their pin on me.
 
+Every error and warning about my release is a `BslFinding` (`findings`, `errors`, `warnings`, `addFinding:`). The reason of a blocking state is an error finding whose kind is that state (`#notSupported`, `#notReady`, `#behind`, `#hasErrors`), and `reason` answers the text of my first error. Only errors prevent my release (`isSelectable`); warnings, such as unknown push rights (`#rightsUnknown`) or a declaration with `baseline:with:` (`#baselineDeclaration`), are shown after my state, as `(warning: ...)`.
+
 ## Examples
 
 ```
@@ -28,12 +30,11 @@ Class {
 		'name',
 		'repository',
 		'state',
-		'reason',
 		'commits',
-		'rightsUnknown',
 		'children',
 		'parents',
-		'currentTag'
+		'currentTag',
+		'findings'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -66,6 +67,14 @@ BslReleaseNode >> addChild: aNode [
 	(children includes: aNode) ifTrue: [ ^ self ].
 	children add: aNode.
 	aNode parents add: self
+]
+
+{ #category : 'findings' }
+BslReleaseNode >> addFinding: aFinding [
+	"An error or a warning about my release. An error prevents it (isSelectable); a warning is only shown after my state"
+
+	(findings anySatisfy: [ :each | each kind = aFinding kind and: [ each text = aFinding text ] ]) ifFalse: [
+		findings add: aFinding ]
 ]
 
 { #category : 'states' }
@@ -105,7 +114,7 @@ BslReleaseNode >> beReadOnly [
 BslReleaseNode >> beRightsUnknown [
 	"The host could not tell whether the user may push: a release is possible, with a warning"
 
-	rightsUnknown := true
+	self addFinding: (BslFinding warningKind: #rightsUnknown subject: name text: 'push rights unknown')
 ]
 
 { #category : 'states' }
@@ -169,13 +178,35 @@ BslReleaseNode >> currentTag: anIceTag [
 
 { #category : 'printing' }
 BslReleaseNode >> detailText [
-	"What my state name does not say: why I am in this state, or what changed since my current version, and whether push rights are unknown. E.g. '3 commits after v1.0.0 (push rights unknown)'; empty when there is nothing to add"
+	"What my state name does not say: why I am in this state (my first error), or what changed since my current version, then my warnings. E.g. '3 commits after v1.0.0 (warning: push rights unknown)'; empty when there is nothing to add"
 
 	^ String streamContents: [ :stream |
-		  (reason ifNil: [ self commitsText ]) ifNotNil: [ :text | stream nextPutAll: text ].
-		  rightsUnknown ifTrue: [
+		  (self reason ifNil: [ self commitsText ]) ifNotNil: [ :text | stream nextPutAll: text ].
+		  self warnings do: [ :each |
 			  stream position > 0 ifTrue: [ stream space ].
-			  stream nextPutAll: '(push rights unknown)' ] ]
+			  stream
+				  nextPutAll: '(warning: ';
+				  nextPutAll: each text;
+				  nextPut: $) ] ]
+]
+
+{ #category : 'findings' }
+BslReleaseNode >> errors [
+
+	^ findings select: [ :each | each isError ]
+]
+
+{ #category : 'findings' }
+BslReleaseNode >> findings [
+	"The BslFindings about my release: errors (why I cannot be released) and warnings (what should be fixed without preventing it)"
+
+	^ findings
+]
+
+{ #category : 'findings' }
+BslReleaseNode >> hasErrors [
+
+	^ findings anySatisfy: [ :each | each isError ]
 ]
 
 { #category : 'testing' }
@@ -187,7 +218,7 @@ BslReleaseNode >> isNotSupported [
 { #category : 'testing' }
 BslReleaseNode >> isRightsUnknown [
 
-	^ rightsUnknown
+	^ findings anySatisfy: [ :each | each kind = #rightsUnknown ]
 ]
 
 { #category : 'testing' }
@@ -198,9 +229,9 @@ BslReleaseNode >> isRoot [
 
 { #category : 'testing' }
 BslReleaseNode >> isSelectable [
-	"Whether the user may choose to release me"
+	"Whether the user may choose to release me: I need a release and no error prevents it; warnings do not"
 
-	^ state = #needsRelease
+	^ state = #needsRelease and: [ self hasErrors not ]
 ]
 
 { #category : 'accessing' }
@@ -241,9 +272,9 @@ BslReleaseNode >> projectUrl [
 
 { #category : 'accessing' }
 BslReleaseNode >> reason [
-	"Why I am in my state, when it is not obvious from it"
+	"Why I am in my state, when it is not obvious from it: the text of my first error"
 
-	^ reason
+	^ self errors ifEmpty: [ nil ] ifNotEmpty: [ :errors | errors first text ]
 ]
 
 { #category : 'accessing' }
@@ -263,16 +294,17 @@ BslReleaseNode >> repository: aRepositoryDescription [
 BslReleaseNode >> setName: aProjectName [
 
 	name := aProjectName.
-	rightsUnknown := false.
+	findings := OrderedCollection new.
 	children := OrderedCollection new.
 	parents := OrderedCollection new
 ]
 
 { #category : 'states' }
 BslReleaseNode >> setState: aSymbol reason: aReason [
+	"My state; aReason, when given, is an error finding of kind aSymbol: it prevents my release"
 
 	state := aSymbol.
-	reason := aReason
+	aReason ifNotNil: [ self addFinding: (BslFinding errorKind: aSymbol subject: name text: aReason) ]
 ]
 
 { #category : 'accessing' }
@@ -308,4 +340,11 @@ BslReleaseNode >> stateText [
 				   ifTrue: [ ' ' ]
 				   ifFalse: [ ': ' ]).
 			  stream nextPutAll: details ] ]
+]
+
+{ #category : 'findings' }
+BslReleaseNode >> warnings [
+	"What should be fixed but does not prevent a release, such as a declaration with baseline:with: or unknown push rights"
+
+	^ findings select: [ :each | each isWarning ]
 ]
