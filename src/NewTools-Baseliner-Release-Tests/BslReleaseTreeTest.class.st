@@ -51,6 +51,33 @@ BslReleaseTreeTest >> testAProjectNoLongerSelectableIsDeselected [
 	self deny: (tree isSelected: (tree nodeNamed: 'Clap'))
 ]
 
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testAProjectWithoutClassNameLoadsTheBaselineOfItsName [
+	"Metacello gives spec project: 'Clap' with: [ ... ] without className: the class BaselineOfClap"
+
+	| releaseTree |
+	self clapNeedingRelease.
+	releaseTree := self treeDeclaring:
+		               'spec project: ''Clap'' with: [ spec repository: ''' , (self urlOf: 'Clap') , ':v1.0.0/src'' ].'.
+	self assert: (releaseTree nodeNamed: 'Clap') state equals: #needsRelease
+]
+
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testAnAliasIsNamedAfterItsBaselineClass [
+	"ClapCore is a name local to the root; the project is BaselineOfClap"
+
+	| releaseTree clap |
+	self clapNeedingRelease.
+	releaseTree := self treeDeclaring:
+		               'spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''' , (self urlOf: 'Clap')
+		               , ':v1.0.0/src'' ].'.
+	clap := releaseTree nodeNamed: 'Clap'.
+	self assert: (releaseTree root children collect: [ :each | each name ] as: Array) equals: #( 'Clap' ).
+	self assert: clap state equals: #needsRelease.
+	self assert: clap baselineClassName equals: 'BaselineOfClap'.
+	self assert: ((clap aliasesIn: 'Root') collect: [ :each | each key ] as: Array) equals: #( 'ClapCore' )
+]
+
 { #category : 'tests - baselines' }
 BslReleaseTreeTest >> testBaselineClassOfAProjectLoadedInTheImage [
 
@@ -767,6 +794,25 @@ BslReleaseTreeTest >> testTheCurrentVersionIsTheOneCheckedOutNotTheHighest [
 	clap := (self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0')) nodeNamed: 'Clap'.
 	self assert: clap currentTag name equals: 'v1.0.0'.
 	self assert: clap commits isEmpty
+]
+
+{ #category : 'tests - one project per baseline' }
+BslReleaseTreeTest >> testTheSameBaselineUnderAliasesOfTwoParentsIsOneProject [
+
+	| releaseTree commander |
+	self commanderNeedingRelease.
+	self
+		project: 'Clap'
+		commits: #( 'First' )
+		tags: { ('v1.0.0' -> 1) }
+		declaring: 'spec project: ''Cmd'' with: [ spec className: ''BaselineOfCommander''; repository: ''' , (self urlOf: 'Commander')
+			, ':v2.0.0/src'' ].'.
+	releaseTree := self treeDeclaring: (self pin: 'Clap' at: 'v1.0.0') , (self pin: 'Commander' at: 'v2.0.0').
+	commander := releaseTree nodeNamed: 'Commander'.
+	self assert: (releaseTree nodes select: [ :each | each baselineClassName = 'BaselineOfCommander' ]) size equals: 1.
+	self assert: (commander parents collect: [ :each | each name ] as: Set) equals: #( 'Root' 'Clap' ) asSet.
+	self assert: ((commander aliasesIn: 'Clap') collect: [ :each | each key ] as: Array) equals: #( 'Cmd' ).
+	self assert: ((commander aliasesIn: 'Root') collect: [ :each | each key ] as: Array) equals: #( 'Commander' )
 ]
 
 { #category : 'tests - selection' }

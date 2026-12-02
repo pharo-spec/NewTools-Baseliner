@@ -72,6 +72,8 @@ The root goes through checks 6, 9 (it must already be cloned: ""not ready"" when
 
 ## Design Rationale
 
+- A project is identified by its baseline class (the `className` Metacello resolves for each declaration), not by the name a parent declares it with: that name is an alias, local to the baseline declaring it (`spec project: 'ClapCore' with: [ spec className: 'BaselineOfClap' ... ]`). So a node is named after its class without prefix (`Clap`), and the declarations of the same class, in one parent or several, are one node: the project loaded, committed and tagged. Each node keeps, per parent, the aliases it is declared with (`BslReleaseNode>>aliasesIn:`), copies excepted since they follow their source: the declaration checks read them, and pinning a new version edits each of them in that parent (`BslReleasePlan>>pin:in:of:pushing:`).
+
 - Only well-behaved projects can be released in phase 1 of the release plan: the checks 1 to 14 say why a project is not, and its parents then keep their pin on it.
 - Check 3 is mine because `BslSetProjectRepository`, which will re-pin the parents, replaces a computed repository by a literal, losing what it computed.
 - Check 8: choosing between two pins is a resolution, left to MVS in phase 2. Walking breadth first makes the first pin the one of the parent nearest to the root.
@@ -204,16 +206,27 @@ BslReleaseTree >> access [
 
 { #category : 'private - building' }
 BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
-	"Make the projects aDocument depends on the children of aNode, one per baseline class (dependencyGroupsIn:): the declarations loading the same BaselineOf (baseline:with:, project:with:, project:copyFrom:with:) are one project, the one loaded, committed and tagged, named by its first declaration. A project met for the first time gets the declaration checks (1-7) on that declaration, then evaluate: (9-21), and is queued with the baseline telling its own dependencies; its other declarations, and a project met again, get check 8. A copy is not checked: it has the repository of its source. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
+	"Make the projects aDocument depends on the children of aNode, one per baseline class (dependencyGroupsIn:), the identity of a project in a release: its node is named after that class, whatever names (aliases) the parents use. Each declaration that is not a copy is recorded as an alias of the node in aNode, so that pinning it again edits it; a copy follows its source. A project met for the first time gets the declaration checks (1-7) on its first declaration, then evaluate: (9-21), and is queued with the baseline telling its own dependencies; its other declarations, and a project met again, get check 8. A project:with: without className: names no baseline: it is not supported. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
 
-	(self dependencyGroupsIn: aDocument) do: [ :names |
-		| child |
-		child := names detect: [ :each | nodes includesKey: each ] ifFound: [ :each | nodes at: each ] ifNone: [ nil ].
-		names do: [ :each |
+	(self dependencyGroupsIn: aDocument) do: [ :group |
+		| id child |
+		id := group key ifNil: [ group value first ] ifNotNil: [ :className | self projectNameOfClass: className ].
+		child := nodes at: id ifAbsent: [ nil ].
+		group value do: [ :each |
 			| declared |
 			(child isNotNil and: [ self isCopy: each in: aDocument ]) ifFalse: [
-				declared := BslReleaseNode named: each.
-				self declare: declared in: aDocument.
+				declared := BslReleaseNode named: id.
+				declared declarationName: each.
+				group key
+					ifNil: [
+						declared beNotSupported:
+							('{1} declares it with spec project: ''{2}'' with: [ ... ] without className:, so Metacello does not load a baseline for it. In {1}, add spec className: ''BaselineOf...''.'
+								 format: {
+									 aDocument baselineClassName.
+									 each }) ]
+					ifNotNil: [ self declare: declared in: aDocument ].
+				(self isCopy: each in: aDocument) ifFalse: [
+					declared repository ifNotNil: [ :repository | declared addAlias: each in: aNode name repository: repository ] ].
 				child
 					ifNil: [
 						child := declared.
@@ -221,6 +234,7 @@ BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
 						aNode addChild: child.
 						aQueue add: child -> (self evaluate: child) ]
 					ifNotNil: [
+						declared aliases do: [ :alias | child addAlias: alias value key in: alias key repository: alias value value ].
 						self check: child declaredBy: aNode as: declared.
 						aNode addChild: child ] ] ] ]
 ]
@@ -234,29 +248,32 @@ BslReleaseTree >> baselineClassOf: aNode [
 
 { #category : 'private - building' }
 BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
-	"Declaration check 1 of the class comment: aDocument declares aNode with spec project: 'X' with: [ ... ], the main form, or spec baseline: 'X' with: [ ... ], accepted with a warning finding (not baseline: alone, nor a copy). Answer those declarations, or nil when aNode is not supported"
+	"Declaration check 1 of the class comment: aDocument declares aNode (by the name it uses, its declarationName, maybe an alias) with spec project: 'X' with: [ ... ], the main form, or spec baseline: 'X' with: [ ... ], accepted with a warning finding (not baseline: alone, nor a copy). Answer those declarations, or nil when aNode is not supported"
 
-	| declarations |
-	declarations := aDocument declarations select: [ :each | each isProject and: [ each name = aNode name ] ].
+	| declarations alias |
+	alias := aNode declarationName.
+	declarations := aDocument declarations select: [ :each | each isProject and: [ each name = alias ] ].
 	(declarations isNotEmpty and: [
 		 declarations allSatisfy: [ :each |
 			 (#( #project:with: #baseline:with: ) includes: each node selector) and: [ each node arguments last isBlock ] ] ]) ifFalse: [
 			^ self
 				  notSupported: aNode
 				  because:
-					  ('{1} declares it without spec project: ''{2}'' with: [ spec className: ''BaselineOf{2}''; repository: ''...'' ], the form a release edits to pin a new version. Declare it that way in {1}.'
+					  ('{1} declares it without spec project: ''{2}'' with: [ spec className: ''{3}''; repository: ''...'' ], the form a release edits to pin a new version. Declare it that way in {1}.'
 						   format: {
 							   aDocument baselineClassName.
-							   aNode name }) ].
+							   alias.
+							   aNode baselineClassName }) ].
 	(declarations anySatisfy: [ :each | each node selector = #baseline:with: ]) ifTrue: [
 		aNode addFinding: (BslFinding
 			 warningKind: #baselineDeclaration
 			 subject: aNode name
 			 text:
-				 ('{1} declares it with spec baseline: ''{2}'' with: [ ... ]; prefer spec project: ''{2}'' with: [ spec className: ''BaselineOf{2}''; repository: ''...'' ]'
+				 ('{1} declares it with spec baseline: ''{2}'' with: [ ... ]; prefer spec project: ''{2}'' with: [ spec className: ''{3}''; repository: ''...'' ]'
 					  format: {
 						  aDocument baselineClassName.
-						  aNode name })) ].
+						  alias.
+						  aNode baselineClassName })) ].
 	^ declarations
 ]
 
@@ -273,9 +290,9 @@ BslReleaseTree >> baselineDocumentOf: aNode [
 
 { #category : 'private - evaluating' }
 BslReleaseTree >> baselineNameOf: aNode [
-	"The name of the BaselineOf class of aNode, which names it in the reasons"
+	"The name of the BaselineOf class of aNode, its identity, which names it in the reasons"
 
-	^ 'BaselineOf' , aNode name
+	^ aNode baselineClassName
 ]
 
 { #category : 'building' }
@@ -414,17 +431,22 @@ BslReleaseTree >> declare: aNode in: aDocument [
 
 { #category : 'private - building' }
 BslReleaseTree >> dependencyGroupsIn: aDocument [
-	"The projects aDocument depends on for the profile of this image, grouped by the BaselineOf class Metacello loads for them (the className of their specs, resolved for a copy): Metacello registers a project by its baseline class, so these declarations are one project. Each group lists its names, a declaration that is not a copy first, since it names the project. None when Metacello cannot build that version"
+	"The projects aDocument depends on for the profile of this image, grouped by the BaselineOf class Metacello loads for them (the className of their specs, resolved for a copy): this class is the identity of a project in a release, their names only aliases local to aDocument. Answer associations from that class name (nil for a project:with: without className:, which is no baseline) to the names declaring it, a declaration that is not a copy first. None when Metacello cannot build that version"
 
 	| groups |
-	groups := OrderedDictionary new.
+	groups := OrderedCollection new.
 	[
 		(aDocument currentVersion projects ifNil: [ #(  ) ]) do: [ :each |
-			(groups at: (each className ifNil: [ each name ]) ifAbsentPut: [ OrderedCollection new ]) add: each name ] ]
+			| className |
+			className := each className.
+			(className isNil or: [ (groups anySatisfy: [ :group | group key = className ]) not ])
+				ifTrue: [ groups add: className -> (OrderedCollection with: each name) ]
+				ifFalse: [ (groups detect: [ :group | group key = className ]) value add: each name ] ] ]
 		on: Error
 		do: [ ^ #(  ) ].
-	^ groups values collect: [ :names |
-		  (names reject: [ :each | self isCopy: each in: aDocument ]) , (names select: [ :each | self isCopy: each in: aDocument ]) ]
+	^ groups collect: [ :group |
+		  group key -> ((group value reject: [ :each | self isCopy: each in: aDocument ])
+		   , (group value select: [ :each | self isCopy: each in: aDocument ])) ]
 ]
 
 { #category : 'selecting' }
@@ -669,6 +691,15 @@ BslReleaseTree >> plan [
 	"The steps releasing the projects selected with their tags, bottom-up (BslReleasePlan)"
 
 	^ BslReleasePlan onTree: self
+]
+
+{ #category : 'private - building' }
+BslReleaseTree >> projectNameOfClass: aClassName [
+	"The name of the project whose baseline class is aClassName: the class without its prefix"
+
+	^ (aClassName beginsWith: 'BaselineOf')
+		  ifTrue: [ aClassName allButFirst: 'BaselineOf' size ]
+		  ifFalse: [ aClassName ]
 ]
 
 { #category : 'tags' }

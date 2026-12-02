@@ -115,12 +115,16 @@ BslReleasePlan >> notes [
 
 { #category : 'private - planning' }
 BslReleasePlan >> pin: someNodes in: aNode of: aReleaseTree pushing: aBoolean [
-	"Pin someNodes to their new tags in the baseline of aNode, in one commit, pushed when aNode is released"
+	"Pin someNodes to their new tags in the baseline of aNode, in one commit, pushed when aNode is released. Each node is pinned under every name the baseline of aNode declares it with (its aliases there), each keeping its own repository"
 
 	| pin |
-	pin := BslPinStep
-		       project: aNode
-		       pins: (someNodes collect: [ :each | each name -> (each repository withVersion: (aReleaseTree tagOf: each)) ]).
+	pin := BslPinStep project: aNode pins: (someNodes flatCollect: [ :each |
+		        | tag aliases |
+		        tag := aReleaseTree tagOf: each.
+		        aliases := each aliasesIn: aNode name.
+		        aliases
+			        ifEmpty: [ { (each name -> (each repository withVersion: tag)) } ]
+			        ifNotEmpty: [ aliases collect: [ :alias | alias key -> (alias value withVersion: tag) ] ] ]).
 	steps
 		add: pin;
 		add: (BslCommitStep project: aNode message: 'Pin ' , pin pinsText).

@@ -30,6 +30,20 @@ BslReleasePlanTest >> testAChosenTagIsUsed [
 ]
 
 { #category : 'tests' }
+BslReleasePlanTest >> testAPinEditsEveryAliasOfTheProjectInTheParent [
+
+	self clapNeedingRelease.
+	tree := self treeDeclaring:
+		        (self pin: 'Clap' at: 'v1.0.0')
+		        , 'spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''' , (self urlOf: 'Clap')
+		        , ':v1.0.0'' ].'.
+	self release: 'Clap'.
+	self assert: (tree plan steps detect: [ :each | each isPin ]) repositories asArray equals: {
+		('Clap' -> 'github://pharo-contributions/Clap:v1.0.1/src').
+		('ClapCore' -> 'github://pharo-contributions/Clap:v1.0.1') }
+]
+
+{ #category : 'tests' }
 BslReleasePlanTest >> testAPinNamesTheNewRepository [
 
 	self clapOnCommander.

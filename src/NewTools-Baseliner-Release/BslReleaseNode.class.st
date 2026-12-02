@@ -34,7 +34,9 @@ Class {
 		'children',
 		'parents',
 		'currentTag',
-		'findings'
+		'findings',
+		'declarationName',
+		'aliases'
 	],
 	#category : 'NewTools-Baseliner-Release',
 	#package : 'NewTools-Baseliner-Release'
@@ -61,6 +63,14 @@ BslReleaseNode class >> named: aProjectName [
 		  yourself
 ]
 
+{ #category : 'aliases' }
+BslReleaseNode >> addAlias: aDeclarationName in: aParentName repository: aRepositoryDescription [
+	"The baseline of aParentName declares me as aDeclarationName, with aRepositoryDescription: pinning me again there changes that declaration"
+
+	(aliases anySatisfy: [ :each | each key = aParentName and: [ each value key = aDeclarationName ] ]) ifTrue: [ ^ self ].
+	aliases add: aParentName -> (aDeclarationName -> aRepositoryDescription)
+]
+
 { #category : 'accessing' }
 BslReleaseNode >> addChild: aNode [
 
@@ -75,6 +85,27 @@ BslReleaseNode >> addFinding: aFinding [
 
 	(findings anySatisfy: [ :each | each kind = aFinding kind and: [ each text = aFinding text ] ]) ifFalse: [
 		findings add: aFinding ]
+]
+
+{ #category : 'aliases' }
+BslReleaseNode >> aliases [
+	"Every declaration of me, as parent name -> (declaration name -> BslRepositoryDescription)"
+
+	^ aliases
+]
+
+{ #category : 'aliases' }
+BslReleaseNode >> aliasesIn: aParentName [
+	"The declarations of me in the baseline of aParentName, as declaration name -> BslRepositoryDescription; copies are not listed, they follow their source"
+
+	^ (aliases select: [ :each | each key = aParentName ]) collect: [ :each | each value ]
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> baselineClassName [
+	"The BaselineOf class of my project: my identity in a release. My name is that class without its prefix"
+
+	^ 'BaselineOf' , name
 ]
 
 { #category : 'states' }
@@ -174,6 +205,19 @@ BslReleaseNode >> currentTag [
 BslReleaseNode >> currentTag: anIceTag [
 
 	currentTag := anIceTag
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> declarationName [
+	"The name a parent declares me with, which may be an alias of my project (spec project: 'ClapCore' with: [ spec className: 'BaselineOfClap' ... ]): the name its declarations are found by. My name when I was not read from a declaration"
+
+	^ declarationName ifNil: [ name ]
+]
+
+{ #category : 'accessing' }
+BslReleaseNode >> declarationName: aString [
+
+	declarationName := aString
 ]
 
 { #category : 'printing' }
@@ -295,6 +339,7 @@ BslReleaseNode >> setName: aProjectName [
 
 	name := aProjectName.
 	findings := OrderedCollection new.
+	aliases := OrderedCollection new.
 	children := OrderedCollection new.
 	parents := OrderedCollection new
 ]
