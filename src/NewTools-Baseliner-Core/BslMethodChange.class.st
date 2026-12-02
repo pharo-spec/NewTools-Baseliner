@@ -10,7 +10,7 @@ BslMethodChange instanceAddRequirement
 ## Usage
 
 1. `BslSourceEditor>>changes` creates me for a transformation, so `BslTransformation>>changesIn:` answers me; `BslBaselineDocument>>apply:` takes my new source, and `StBaselinerPresenter` shows the changed method.
-2. `BslBaselineDocument>>unsavedChanges` creates me for each method changed since the document was read or saved; `BslOrigin>>save:of:` writes my new source after checking that the method is still my old source.
+2. `BslBaselineDocument>>changesFrom:to:` creates me for each method a transformation or an undo changes; `BslOrigin>>save:of:` writes my new source after checking that the method is still my old source.
 3. `StBaselinerChangesPresenter` shows both sources in a diff, before applying a transformation or saving.
 
 Instances are immutable.

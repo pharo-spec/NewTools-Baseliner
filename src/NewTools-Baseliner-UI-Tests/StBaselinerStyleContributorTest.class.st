@@ -9,15 +9,6 @@ Class {
 }
 
 { #category : 'tests' }
-StBaselinerStyleContributorTest >> testTheChangedStyleIsOrange [
-
-	| styleClass |
-	styleClass := StBaselinerStyleContributor new styleSheetContribution flattenClasses detect: [ :each |
-		              each fullName = 'baselinerChanged' ].
-	self assert: (styleClass properties detect: [ :each | each class == SpDrawStyle ]) color equals: Color orange
-]
-
-{ #category : 'tests' }
 StBaselinerStyleContributorTest >> testTheDependencyStyleHasTheLightBackgroundOfThePalette [
 
 	| styleClass |

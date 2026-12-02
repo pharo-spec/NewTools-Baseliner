@@ -74,7 +74,7 @@ BslPinStep >> repositories [
 
 { #category : 'running' }
 BslPinStep >> runWith: aReleaseRunner [
-	"Change the repository of each pin in the baseline at the head of my project, then save it"
+	"Change the repository of each pin in the baseline at the head of my project: the document writes them there at once, in one write"
 
 	| document |
 	document := aReleaseRunner access baselineDocumentNamed: projectName of: projectUrl.
@@ -82,8 +82,7 @@ BslPinStep >> runWith: aReleaseRunner [
 		self error: ('BaselineOf{1} is not found at the head of {2}' format: {
 			 projectName.
 			 projectUrl }) ].
-	self repositories do: [ :each | document apply: (BslSetProjectRepository project: each key repository: each value) ].
-	document save
+	document applyAll: (self repositories collect: [ :each | BslSetProjectRepository project: each key repository: each value ])
 ]
 
 { #category : 'initialization' }

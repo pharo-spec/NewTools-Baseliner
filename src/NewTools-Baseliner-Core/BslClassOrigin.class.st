@@ -1,7 +1,7 @@
 "
 I am the origin of a `BslBaselineDocument` read from a `BaselineOf` class installed in the image (`BslBaselineDocument class>>onClass:`). See `BslOrigin`.
 
-Saving compiles the new sources into my class, each in the protocol of the method it replaces: a normal code change of the image, announced, recorded by Epicea and seen by Iceberg.
+Writing compiles the new sources into my class, each in the protocol of the method it replaces: a normal code change of the image, announced, recorded by Epicea and seen by Iceberg.
 
 ## Examples
 

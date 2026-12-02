@@ -1,7 +1,7 @@
 "
-I tell where a `BslBaselineDocument` was read from, and so where saving writes it back.
+I tell where a `BslBaselineDocument` was read from, and so where its changes are written.
 
-My subclass `BslClassOrigin` stands for a `BaselineOf` class of the image, the only place a baseline is saved to. A plain instance of mine stands for a document given as text: it comes from nowhere, so it cannot be saved (`canSave` answers false and `save:of:` signals `BslCannotSave`); `repositoryPackageNames:` can still tell the packages of the repository it is said to be in.
+My subclass `BslClassOrigin` stands for a `BaselineOf` class of the image, where the changes of a document are compiled. A plain instance of mine stands for a document given as text: it comes from nowhere, so nothing is written (`canSave` answers false, and the document keeps its changes); `repositoryPackageNames:` can still tell the packages of the repository it is said to be in.
 
 ## Examples
 
@@ -11,14 +11,14 @@ BslOrigin instanceDefault
 
 ## Design Rationale
 
-- Saving writes back only the methods that changed (`BslMethodChange`s), never the whole class: the other methods, the class comment and definition, and their layout stay as they are, so the commit that follows shows only the edit.
+- Writing touches only the methods that changed (`BslMethodChange`s), never the whole class: the other methods, the class comment and definition, and their layout stay as they are, so the commit that follows shows only the edit.
 - Before writing anything, I check that each changed method is still, in my class, what the document read. When it is not (edited in the browser), I signal `BslCannotSave` and write nothing, rather than overwrite a change the document never saw.
 
 ## Usage
 
 1. Created by the instance creation messages of `BslBaselineDocument` (`onClass:`, `onTonelString:`), kept by the document and answered by `BslBaselineDocument>>origin`.
 2. Asked by the document for the repository it is read from (`repositoryDescription`, `repositoryPackageNames`).
-3. Asked by `BslBaselineDocument>>save` to write its unsaved changes (`save:of:`); `StBaselinerPresenter` asks `canSave` to enable its Save button and `description` to say where it saves.
+3. Asked by `BslBaselineDocument>>apply:`, `applyAll:` and `undo` to write the methods they change (`save:of:`) when `canSave`; `StBaselinerPresenter` asks `canSave` to know whether Refresh can read the baseline again.
 
 Instances are immutable.
 "
