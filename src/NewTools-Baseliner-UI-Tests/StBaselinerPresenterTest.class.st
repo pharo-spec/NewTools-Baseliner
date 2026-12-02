@@ -202,6 +202,18 @@ StBaselinerPresenterTest >> testACleanProjectHasNoCleaning [
 	self deny: ((presenter actionsFor: (presenter elementNamed: 'Clap')) anySatisfy: [ :each | each key = 'Cleaning' ])
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testACopyOfALoadedBaselineIsLoaded [
+	"Its baseline class is the one of the project it copies, not BaselineOf<its name>"
+
+	self useBaseline:
+		'spec baseline: ''Baseliner'' with: [ spec className: ''BaselineOfNewToolsBaseliner''; repository: ''github://o/b:v1.0.0'' ].
+	spec project: ''Baseliner Tests'' copyFrom: ''Baseliner'' with: [ spec loads: #( ''Tests'' ) ]'.
+	self assert: (presenter baselineClassOfProject: (presenter elementNamed: 'Baseliner Tests')) equals: BaselineOfNewToolsBaseliner.
+	self deny: ((presenter menuFor: (presenter elementNamed: 'Baseliner Tests')) menuGroups anySatisfy: [ :group |
+		 group menuItems anySatisfy: [ :item | item name = 'Open Iceberg' ] ])
+]
+
 { #category : 'tests - dependents' }
 StBaselinerPresenterTest >> testADependencyHasNoActions [
 
@@ -285,6 +297,14 @@ StBaselinerPresenterTest >> testAProjectDeclaredWithBaselineHasCleaningAndDeclar
 	self assert: (actions first value value isKindOf: BslDeclareWithProject).
 	self assert: actions first value value isRemovingPath.
 	self assert: (actions anySatisfy: [ :each | each key = 'Declare with project:with: instead of baseline:with:' ])
+]
+
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testAProjectNotLoadedOffersIceberg [
+
+	self useBaseline: 'spec project: ''Zork'' with: [ spec className: ''BaselineOfZork''; repository: ''github://o/zork:v1.0.0'' ]'.
+	self assert: ((presenter menuFor: (presenter elementNamed: 'Zork')) menuGroups anySatisfy: [ :group |
+		 group menuItems anySatisfy: [ :item | item name = 'Open Iceberg' ] ])
 ]
 
 { #category : 'tests - tree' }
@@ -490,6 +510,23 @@ StBaselinerPresenterTest >> testCleaningAProjectDeclaredWithProjectOnlyRemovesTh
 	self deny: (actions anySatisfy: [ :each | each key beginsWith: 'Declare with project:with:' ])
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testCleaningAppliesToEveryDeclarationOfTheSameBaselineClass [
+
+	| cleaning changes |
+	self useBaseline: 'spec baseline: ''Clap'' with: [ spec repository: ''github://o/clap:v1.0.0/src'' ].
+	spec project: ''Clap Tests'' copyFrom: ''Clap'' with: [ spec loads: #( ''Tests'' ) ].
+	spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''github://o/clap:v1.0.0/src'' ]'.
+	cleaning := ((presenter actionsFor: (presenter elementNamed: 'Clap Tests')) detect: [ :each | each key = 'Cleaning' ]) value
+		            value.
+	self assert: (cleaning transformations collect: [ :each | each class ] as: Array) equals: {
+		BslDeclareWithProject.
+		BslRemoveRepositoryPath }.
+	changes := cleaning changesIn: presenter model.
+	self deny: (changes first newSource includesSubstring: '/src').
+	self deny: (changes first newSource includesSubstring: 'baseline: ''Clap''')
+]
+
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
 
@@ -662,6 +699,18 @@ StBaselinerPresenterTest >> testReleasingWithoutUnsavedChangesAsksNothing [
 			dialog close ]
 		during: [ presenter openRelease window close ].
 	self deny: asked
+]
+
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testRemovingTheSourceFolderAppliesToEveryDeclarationOfTheSameBaselineClass [
+
+	| removal |
+	self useBaseline:
+		'spec project: ''Clap'' with: [ spec className: ''BaselineOfClap''; repository: ''github://o/clap:v1.0.0/src'' ].
+	spec project: ''ClapCore'' with: [ spec className: ''BaselineOfClap''; repository: ''github://o/clap:v1.0.0/src'' ]'.
+	removal := ((presenter actionsFor: (presenter elementNamed: 'Clap')) detect: [ :each |
+		            each key = 'Remove the source folder from the repository' ]) value value.
+	self assert: (removal transformations collect: [ :each | each project ] as: Array) equals: #( 'Clap' 'ClapCore' )
 ]
 
 { #category : 'tests' }

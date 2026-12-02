@@ -188,29 +188,29 @@ StBaselinerPresenter >> actionsForPackage: aSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsForProject: aSpec [
-	"The actions on the project aSpec. Shown only when they apply: removing the source folder of its GitHub or GitLab repository, declaring it on its own when it is a copy, declaring it with project:with: when it uses baseline:with:, and Cleaning, which does what applies of the last two and the removal of the folder"
+	"The actions on the project aSpec. Cleaning, the removal of the source folder and the change of version apply to every declaration loading the same baseline class (linkedSpecsOf:), so that they stay in step. Shown only when they apply: Cleaning (project:with: instead of baseline:with:, no source folder), removing the source folder, declaring it with project:with:, declaring a copy on its own"
 
-	| name repository path declarations declaredWithBaseline actions |
+	| name repository cleaning removePath className actions |
 	name := aSpec name.
-	repository := aSpec referencedSpec repositoryDescriptions ifEmpty: [ nil ] ifNotEmpty: [ :descriptions | descriptions first ].
-	path := repository ifNotNil: [ BslRemoveRepositoryPath pathOf: repository ].
-	declarations := self model declarationsNamed: name in: self profile.
-	declaredWithBaseline := declarations anySatisfy: [ :each | each node selector = #baseline:with: ].
+	repository := self repositoryOf: aSpec.
+	className := aSpec referencedSpec className ifNil: [ name ].
+	cleaning := self
+		            transformationOnLinked: aSpec
+		            with: [ :each | self cleaningTransformationOf: each ]
+		            description: 'Clean the declarations of ' , className.
+	removePath := self
+		              transformationOnLinked: aSpec
+		              with: [ :each | self removePathTransformationOf: each ]
+		              description: 'Remove the source folder from the repositories of ' , className.
 	actions := OrderedCollection new.
-	(declaredWithBaseline or: [ path isNotNil ]) ifTrue: [
-		actions add: 'Cleaning' -> [
-			declaredWithBaseline
-				ifTrue: [ BslDeclareWithProject project: name removingPath: true ]
-				ifFalse: [ BslRemoveRepositoryPath project: name repository: repository ] ] ].
+	cleaning ifNotNil: [ actions add: 'Cleaning' -> [ cleaning ] ].
 	actions add: 'Set the repository...' -> [
 		(self request: 'Repository of the project, with a version' initialAnswer: (repository ifNil: [ '' ])) ifNotNil: [ :newRepository |
 			BslSetProjectRepository project: name repository: newRepository ] ].
-	path ifNotNil: [
-		actions add: ('Remove the source folder ''{1}'' from the repository' format: { path })
-			-> [ BslRemoveRepositoryPath project: name repository: repository ] ].
-	declaredWithBaseline ifTrue: [
+	removePath ifNotNil: [ actions add: 'Remove the source folder from the repository' -> [ removePath ] ].
+	(self isDeclaredWithBaseline: name) ifTrue: [
 		actions add: 'Declare with project:with: instead of baseline:with:' -> [ BslDeclareWithProject project: name ] ].
-	(declarations anySatisfy: [ :each | each copySource isNotNil ]) ifTrue: [
+	(self isCopy: name) ifTrue: [
 		actions add: 'Declare the copy on its own (className: and repository:)' -> [ BslExpandProjectCopy project: name ] ].
 	actions
 		add: 'Change the version...' -> [ self changeTagTransformationFor: aSpec ];
@@ -249,6 +249,23 @@ StBaselinerPresenter >> addEditBaselineGroupTo: aMenu for: anItem [
 					icon: (self iconNamed: #configuration);
 					help: ('Open the Baseline Editor on {1}' format: { aClass name });
 					action: [ self editBaselineOf: aClass ] ] ] ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> addIcebergGroupTo: aMenu for: anItem [
+	"For a project whose baseline is not loaded in the image (a project of my baseline or a dependency), opening the main window of Iceberg, to clone or load it; its clone selected when there is one"
+
+	| isProject |
+	isProject := (self isDependency: anItem) or: [
+		             anItem isNotNil and: [ anItem isString not and: [ anItem isProjectReferenceSpec ] ] ].
+	(isProject and: [ (self baselineClassOfProject: anItem) isNil ]) ifFalse: [ ^ self ].
+	aMenu addGroup: [ :group |
+		group addItem: [ :item |
+			item
+				name: 'Open Iceberg';
+				icon: (self iconNamed: #git);
+				help: 'Its baseline is not loaded: open the Iceberg repositories window, its clone selected when there is one, to load it';
+				action: [ self openIcebergOn: anItem ] ] ]
 ]
 
 { #category : 'private - menus' }
@@ -293,6 +310,13 @@ StBaselinerPresenter >> backgroundColorOf: anItem [
 ]
 
 { #category : 'private - browsing' }
+StBaselinerPresenter >> baselineClassNameOf: aProjectSpec [
+	"The name of the BaselineOf class the project aProjectSpec loads: its className, which Metacello resolves for a copy and a project:with:, BaselineOf<name> otherwise"
+
+	^ aProjectSpec referencedSpec className ifNil: [ 'BaselineOf' , aProjectSpec name ]
+]
+
+{ #category : 'private - browsing' }
 StBaselinerPresenter >> baselineClassNamed: aSymbol [
 	"The BaselineOf class named aSymbol in my baseline environment, nil when it has none"
 
@@ -307,7 +331,7 @@ StBaselinerPresenter >> baselineClassOfProject: anItem [
 
 	(self isDependency: anItem) ifTrue: [ ^ anItem baselineClass ].
 	(anItem isNil or: [ anItem isString or: [ anItem isProjectReferenceSpec not ] ]) ifTrue: [ ^ nil ].
-	^ self baselineClassNamed: ('BaselineOf' , anItem name) asSymbol
+	^ self baselineClassNamed: (self baselineClassNameOf: anItem) asSymbol
 ]
 
 { #category : 'accessing' }
@@ -364,7 +388,7 @@ StBaselinerPresenter >> chainLengthOfRequirer: anItem [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> changeTagTransformationFor: aSpec [
-	"The transformation pinning the project aSpec to a tag chosen among the most recent of its repository, or nil when the user cancels or its repository has no tags to offer"
+	"The transformation pinning the project aSpec, and every declaration loading the same baseline class (linkedSpecsOf:), to a tag chosen among the most recent of its repository, or nil when the user cancels or its repository has no tags to offer"
 
 	| description tags |
 	description := self repositoryDescriptionOf: aSpec.
@@ -378,7 +402,14 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 		self inform: 'No version found in the clone of ' , description projectUrl.
 		^ nil ].
 	^ (self chooseTagOf: aSpec among: tags current: description version) ifNotNil: [ :tag |
-		  BslSetProjectRepository project: aSpec name repository: (description withVersion: tag) asString ]
+		  self
+			  transformationOnLinked: aSpec
+			  with: [ :each |
+				  (self repositoryDescriptionOf: each) ifNotNil: [ :eachDescription |
+					  BslSetProjectRepository project: each name repository: (eachDescription withVersion: tag) asString ] ]
+			  description: ('Pin {1} to {2}' format: {
+				   aSpec referencedSpec className.
+				   tag }) ]
 ]
 
 { #category : 'private - tree' }
@@ -410,6 +441,15 @@ StBaselinerPresenter >> classToBrowseFor: anItem [
 	^ (self isDependency: anItem)
 		  ifTrue: [ anItem baselineClass ]
 		  ifFalse: [ self imageBaselineClass ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> cleaningTransformationOf: aSpec [
+	"Cleaning the declaration of aSpec: project:with: instead of baseline:with:, and no source folder; nil when it is clean"
+
+	^ (self isDeclaredWithBaseline: aSpec name)
+		  ifTrue: [ BslDeclareWithProject project: aSpec name removingPath: true ]
+		  ifFalse: [ self removePathTransformationOf: aSpec ]
 ]
 
 { #category : 'private - menus' }
@@ -861,11 +901,23 @@ StBaselinerPresenter >> initializeWindow: aWindowPresenter [
 		initialExtent: 1000 @ 700
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> isCopy: aProjectName [
+
+	^ (self model declarationsNamed: aProjectName in: self profile) anySatisfy: [ :each | each copySource isNotNil ]
+]
+
 { #category : 'private - findings' }
 StBaselinerPresenter >> isCurrentProfile [
 	"Whether the selected profile is the one of this image, whose code is loaded"
 
 	^ self profile = BslProfile current
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> isDeclaredWithBaseline: aProjectName [
+
+	^ (self model declarationsNamed: aProjectName in: self profile) anySatisfy: [ :each | each node selector = #baseline:with: ]
 ]
 
 { #category : 'private - dependents' }
@@ -928,6 +980,19 @@ StBaselinerPresenter >> labelOf: anItem [
 				  nextPut: $] ] ]
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> linkedSpecsOf: aSpec [
+	"The projects of the tree loading the same baseline class as aSpec (its className), aSpec included, without the copies (project:copyFrom:with:), which have the repository of their source: the declarations an action on the project of aSpec changes together"
+
+	| className specs |
+	className := aSpec referencedSpec className.
+	specs := className
+		         ifNil: [ { aSpec } ]
+		         ifNotNil: [ (self elementsIn: #projects) select: [ :each | each referencedSpec className = className ] ].
+	specs ifEmpty: [ specs := { aSpec } ].
+	^ specs reject: [ :each | self isCopy: each name ]
+]
+
 { #category : 'private - findings' }
 StBaselinerPresenter >> listedFindings [
 	"The findings the table lists: those of the profile shown (shownFindings), all of them when All is checked, otherwise only those about the element selected in the tree"
@@ -953,6 +1018,7 @@ StBaselinerPresenter >> menuFor: anItem [
 					action: [ self previewAndApply: each value value ] ] ] ].
 	self addEditBaselineGroupTo: menu for: anItem.
 	self addBrowseGroupTo: menu for: anItem.
+	self addIcebergGroupTo: menu for: anItem.
 	self addReleaserGroupTo: menu for: anItem.
 	^ menu
 ]
@@ -1069,6 +1135,25 @@ StBaselinerPresenter >> openFromImage [
 	"Ask for a BaselineOf class of the image and show it"
 
 	(self class chooseBaselineClassFrom: self) ifNotNil: [ :baselineClass | self model: (BslBaselineDocument onClass: baselineClass) ]
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> openIcebergOn: anItem [
+	"Open the main window of Iceberg, the list of its repositories, with the clone of the project anItem selected when there is one"
+
+	| browser repository list spec |
+	browser := IceTipRepositoriesBrowser new.
+	browser open.
+	spec := (self isDependency: anItem)
+		        ifTrue: [ anItem spec ]
+		        ifFalse: [ anItem ].
+	repository := spec ifNotNil: [
+		              (self repositoryDescriptionOf: spec) ifNotNil: [ :description |
+			              self repositoryAccess icebergRepositoryOf: description projectUrl ] ].
+	repository ifNil: [ ^ browser ].
+	list := browser projectsPanelRepositoryList.
+	list items detect: [ :each | each entity = repository ] ifFound: [ :each | list selectItem: each ].
+	^ browser
 ]
 
 { #category : 'actions' }
@@ -1219,13 +1304,23 @@ StBaselinerPresenter >> refresh [
 StBaselinerPresenter >> releaseTreeOf: aProjectSpec [
 	"The release tree of the project aProjectSpec: on its baseline at the head of its clone, as a release reads and commits it; else on its BaselineOf class loaded in the image. Nil when neither is found"
 
+	| className |
+	className := self baselineClassNameOf: aProjectSpec.
 	(self repositoryDescriptionOf: aProjectSpec) ifNotNil: [ :description |
-		([ self repositoryAccess baselineDocumentNamed: aProjectSpec name of: description projectUrl ]
+		([ self repositoryAccess baselineDocumentNamed: (className allButFirst: 'BaselineOf' size) of: description projectUrl ]
 			 on: NotFound
 			 do: [ nil ]) ifNotNil: [ :document |
 			^ BslReleaseTree on: document projectUrl: description projectUrl access: self repositoryAccess ] ].
-	^ (self class environment classNamed: 'BaselineOf' , aProjectSpec name) ifNotNil: [ :baselineClass |
+	^ (self class environment classNamed: className) ifNotNil: [ :baselineClass |
 		  BslReleaseTree on: (BslBaselineDocument onClass: baselineClass) access: self repositoryAccess ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> removePathTransformationOf: aSpec [
+	"Removing the source folder of the repository of aSpec, nil when it names none on GitHub or GitLab"
+
+	^ (self repositoryOf: aSpec) ifNotNil: [ :repository |
+		  (BslRemoveRepositoryPath pathOf: repository) ifNotNil: [ BslRemoveRepositoryPath project: aSpec name repository: repository ] ]
 ]
 
 { #category : 'accessing' }
@@ -1266,6 +1361,12 @@ StBaselinerPresenter >> repositoryDescriptionOf: aProjectSpec [
 	^ aProjectSpec referencedSpec repositoryDescriptions
 		  ifEmpty: [ nil ]
 		  ifNotEmpty: [ :descriptions | BslRepositoryDescription fromString: descriptions first ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> repositoryOf: aSpec [
+
+	^ aSpec referencedSpec repositoryDescriptions ifEmpty: [ nil ] ifNotEmpty: [ :descriptions | descriptions first ]
 ]
 
 { #category : 'private - menus' }
@@ -1525,6 +1626,15 @@ StBaselinerPresenter >> summaryLabel [
 StBaselinerPresenter >> toolbar [
 
 	^ toolbar
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> transformationOnLinked: aSpec with: aBlock description: aString [
+	"One transformation applying aBlock (a spec -> a transformation or nil) to every declaration linked to aSpec (linkedSpecsOf:); nil when none applies"
+
+	^ BslCompositeTransformation
+		  withAll: ((self linkedSpecsOf: aSpec) collect: aBlock thenSelect: [ :each | each isNotNil ])
+		  description: aString
 ]
 
 { #category : 'actions' }

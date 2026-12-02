@@ -85,11 +85,23 @@ BslDependencyNode >> ancestors [
 
 { #category : 'accessing' }
 BslDependencyNode >> baselineClass [
-	"The BaselineOf class of my project in my environment, nil when it has none: the project is not loaded"
+	"The BaselineOf class of my project in my environment (baselineClassName), nil when it has none: the project is not loaded"
 
 	^ environment
-		  at: ('BaselineOf' , name) asSymbol
+		  at: self baselineClassName asSymbol
 		  ifPresent: [ :aClass | (aClass isClass and: [ aClass inheritsFrom: BaselineOf ]) ifTrue: [ aClass ] ]
+]
+
+{ #category : 'accessing' }
+BslDependencyNode >> baselineClassName [
+	"The name of the BaselineOf class my project loads: the className of my spec, which Metacello resolves for a copy (project:copyFrom:with:) and a project:with:, BaselineOf<name> without spec"
+
+	| className |
+	className := spec ifNotNil: [
+		             (spec respondsTo: #referencedSpec)
+			             ifTrue: [ spec referencedSpec className ]
+			             ifFalse: [ spec className ] ].
+	^ className ifNil: [ 'BaselineOf' , name ]
 ]
 
 { #category : 'accessing' }
