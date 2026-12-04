@@ -1381,7 +1381,7 @@ StBaselinerPresenter >> request: aString initialAnswer: anotherString [
 
 	^ self application newRequest
 		  title: 'Baseliner';
-		  label: aString;
+		  message: aString;
 		  text: anotherString;
 		  openModal
 ]
