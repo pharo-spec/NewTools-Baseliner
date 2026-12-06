@@ -106,6 +106,76 @@ BslValidator >> code [
 			          in: packageOrganizer ]
 ]
 
+{ #category : 'validating' }
+BslValidator >> explainBaselineFailure: anError in: aContext on: aStream [
+
+	aStream
+		nextPutAll: 'The baseline method of ';
+		nextPutAll: document baselineClassName;
+		nextPutAll: ' failed while building its spec, so the Baseliner cannot see what it declares.';
+		cr;
+		cr;
+		nextPutAll: 'Error: ';
+		nextPutAll: anError class name;
+		nextPutAll: ': ';
+		nextPutAll: anError messageText;
+		cr;
+		nextPutAll: 'In the method: ';
+		nextPutAll: aContext selector;
+		cr;
+		cr;
+		nextPutAll:
+			'The Baseliner runs the baseline in a sandbox, without loading anything. Common causes: the method sends a message the baseline does not define, reads a class or global that is not in this image, or depends on the image (Smalltalk at:, file access). Metacello may still load it, but the Baseliner cannot read it until that code is removed or guarded.'
+]
+
+{ #category : 'validating' }
+BslValidator >> explainToolFailure: anError on: aStream [
+
+	aStream
+		nextPutAll: 'The Baseliner could not read ';
+		nextPutAll: document baselineClassName;
+		nextPutAll: ', but the baseline is not at fault: the error happened in the Baseliner, before any of the baseline''s code ran.';
+		cr;
+		cr.
+	(anError isKindOf: UndeclaredVariableRead)
+		ifTrue: [
+				aStream
+					nextPutAll: 'The class ';
+					nextPutAll: anError variable name;
+					nextPutAll: ' is missing from this image. The Baseliner reads every baseline through it, so no baseline can be read here.';
+					cr;
+					cr;
+					nextPutAll: 'What to do: ';
+					nextPutAll: ((anError variable name beginsWith: 'MetacelloMVS')
+							 ifTrue: [
+								 'MetacelloMVS classes come with the package Metacello-MVS, part of Pharo 15. Use a Pharo 15 image, or load Metacello-MVS in this one.' ]
+							 ifFalse: [ 'load the package that defines this class, then refresh.' ]) ]
+		ifFalse: [
+				aStream
+					nextPutAll: 'Error: ';
+					nextPutAll: anError class name;
+					nextPutAll: ': ';
+					nextPutAll: anError messageText;
+					cr;
+					nextPutAll: 'Signaled in: ';
+					print: anError signalerContext method;
+					cr;
+					cr;
+					nextPutAll: 'What to do: report it to the Baseliner with this text.' ]
+]
+
+{ #category : 'validating' }
+BslValidator >> explanationOfUnreadable: anError [
+	"Why my document cannot be read: the Baseliner itself failed before running the baseline (most often a class it needs is missing from this image), or the baseline method failed while building its spec"
+
+	| baselineContext |
+	baselineContext := anError signalerContext findContextSuchThat: [ :each | each receiver isKindOf: BaselineOf ].
+	^ String streamContents: [ :stream |
+			  baselineContext
+				  ifNil: [ self explainToolFailure: anError on: stream ]
+				  ifNotNil: [ self explainBaselineFailure: anError in: baselineContext on: stream ] ]
+]
+
 { #category : 'accessing' }
 BslValidator >> level [
 	"The level of the checks I run: 1 inside the baseline, 2 also against the code, when I have a package organizer"
@@ -167,11 +237,12 @@ BslValidator >> versionFor: aProfile into: aReport [
 	^ [ document versionFor: aProfile ]
 		  on: Error
 		  do: [ :error |
-			  aReport add: ((BslFinding
-				    errorKind: #unreadableBaseline
-				    subject: document baselineClassName
-				    text: 'The baseline cannot be read: ' , error messageText)
-					   addProfile: aProfile;
-					   yourself).
-			  nil ]
+				  aReport add: ((BslFinding
+						    errorKind: #unreadableBaseline
+						    subject: document baselineClassName
+						    text: 'The baseline cannot be read: ' , error messageText)
+						   addProfile: aProfile;
+						   explanation: (self explanationOfUnreadable: error);
+						   yourself).
+				  nil ]
 ]

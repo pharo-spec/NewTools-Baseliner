@@ -742,24 +742,42 @@ StBaselinerPresenter >> expandTree [
 ]
 
 { #category : 'private - menus' }
+StBaselinerPresenter >> explainFinding: aFinding [
+	"Open a window with the explanation of aFinding: what it means, why and what to do"
+
+	^ (self newText
+		   text: aFinding explanation;
+		   beNotEditable;
+		   yourself) open
+		  title: 'Explain: ' , aFinding kind;
+		  resize: 560 @ 320;
+		  yourself
+]
+
+{ #category : 'private - menus' }
 StBaselinerPresenter >> findingMenuFor: aFinding [
-	"A menu with the fixes of aFinding, and the actions solving it without changing the baseline: on the clone of its project, or defining the method of a missing doit"
+	"A menu explaining aFinding, with its fixes, and the actions solving it without changing the baseline: on the clone of its project, or defining the method of a missing doit"
 
 	| menu |
 	menu := self newMenu.
 	aFinding ifNil: [ ^ menu ].
 	menu addGroup: [ :group |
-		aFinding fixes do: [ :each |
 			group addItem: [ :item |
-				item
-					name: each description;
-					action: [ self previewAndApply: each ] ] ] ].
+					item
+						name: 'Explain';
+						action: [ self explainFinding: aFinding ] ] ].
 	menu addGroup: [ :group |
-		(self otherActionsFor: aFinding) do: [ :each |
-			group addItem: [ :item |
-				item
-					name: each key;
-					action: each value ] ] ].
+			aFinding fixes do: [ :each |
+					group addItem: [ :item |
+							item
+								name: each description;
+								action: [ self previewAndApply: each ] ] ] ].
+	menu addGroup: [ :group |
+			(self otherActionsFor: aFinding) do: [ :each |
+					group addItem: [ :item |
+							item
+								name: each key;
+								action: each value ] ] ].
 	^ menu
 ]
 

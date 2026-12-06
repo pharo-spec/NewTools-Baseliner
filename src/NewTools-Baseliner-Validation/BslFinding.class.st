@@ -29,7 +29,8 @@ Class {
 		'text',
 		'location',
 		'profiles',
-		'fixes'
+		'fixes',
+		'explanation'
 	],
 	#category : 'NewTools-Baseliner-Validation-Findings',
 	#package : 'NewTools-Baseliner-Validation',
@@ -95,6 +96,48 @@ BslFinding >> addFix: aTransformation [
 BslFinding >> addProfile: aProfile [
 
 	(profiles includes: aProfile) ifFalse: [ profiles add: aProfile ]
+]
+
+{ #category : 'accessing' }
+BslFinding >> defaultExplanation [
+
+	^ String streamContents: [ :stream |
+			  stream
+				  nextPutAll: text;
+				  cr;
+				  cr;
+				  nextPutAll: 'Kind: ';
+				  nextPutAll: kind;
+				  nextPutAll: ' (';
+				  nextPutAll: severity;
+				  nextPutAll: ')'.
+			  subject ifNotNil: [
+					  stream
+						  cr;
+						  nextPutAll: 'About: ';
+						  nextPutAll: subject ].
+			  profiles ifNotEmpty: [
+					  stream
+						  cr;
+						  nextPutAll: 'Found under: '.
+					  profiles do: [ :each | stream print: each ] separatedBy: [ stream nextPutAll: ', ' ] ].
+			  fixes ifNotEmpty: [
+					  stream
+						  cr;
+						  nextPutAll: 'Fixes: see the menu of this finding.' ] ]
+]
+
+{ #category : 'accessing' }
+BslFinding >> explanation [
+	"A longer text for people: what I mean, why it happens and what to do. When no check gave one, my text with where and under which profiles I was found"
+
+	^ explanation ifNil: [ self defaultExplanation ]
+]
+
+{ #category : 'accessing' }
+BslFinding >> explanation: aString [
+
+	explanation := aString
 ]
 
 { #category : 'accessing' }
