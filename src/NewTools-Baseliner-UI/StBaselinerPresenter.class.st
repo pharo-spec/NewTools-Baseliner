@@ -147,17 +147,9 @@ StBaselinerPresenter >> actionsFor: anItem [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> actionsForCategory: aCategory [
+	"The actions of the category, then cleaning the old Pharo versions, which acts on the whole baseline"
 
-	aCategory = #packages ifTrue: [
-		^ { ('Add a package...' -> [ (self request: 'Name of the new package') ifNotNil: [ :name | BslAddPackage name: name ] ]) } ].
-	aCategory = #groups ifTrue: [
-		^ { ('Add a group...' -> [ (self request: 'Name of the new group') ifNotNil: [ :name | BslAddGroup name: name members: #(  ) ] ]) } ].
-	^ {
-		  ('Add a project...' -> [
-			   (self request: 'Name of the project (its baseline is BaselineOf<name>)') ifNotNil: [ :name |
-				   (self request: 'Repository of the project, with a version, e.g. github://owner/repository:v1.0.0/src') ifNotNil: [
-					   :repository | BslAddProject name: name repository: repository ] ] ]).
-		  ('Remove the source directory from the GitHub and GitLab repositories' -> [ BslRemoveRepositoryPaths new ]) }
+	^ (self ownActionsForCategory: aCategory) copyWith: self cleanPharoVersionsAction
 ]
 
 { #category : 'private - menus' }
@@ -431,6 +423,23 @@ StBaselinerPresenter >> childrenOf: anItem [
 ]
 
 { #category : 'private - menus' }
+StBaselinerPresenter >> choosePharoVersionToKeep [
+	"The Pharo version the user chooses: what the baseline declares for the older ones is removed; nil when they cancel"
+
+	| versions |
+	versions := self pharoVersionsToKeep.
+	versions ifEmpty: [
+		self inform: 'The baseline mentions no Pharo version older than another'.
+		^ nil ].
+	^ self application newSelect
+		  title: 'Baseliner';
+		  message: 'Keep the Pharo versions from this one on: what the baseline declares only for the older ones is removed';
+		  items: versions;
+		  display: [ :each | each ];
+		  openModal
+]
+
+{ #category : 'private - menus' }
 StBaselinerPresenter >> chooseTagOf: aSpec among: tagNames current: aVersion [
 	"The tag the user chooses among tagNames, the most recent first, to pin aSpec to; nil when they cancel"
 
@@ -451,6 +460,14 @@ StBaselinerPresenter >> classToBrowseFor: anItem [
 	^ (self isDependency: anItem)
 		  ifTrue: [ anItem baselineClass ]
 		  ifFalse: [ self imageBaselineClass ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> cleanPharoVersionsAction [
+	"The menu item cleaning the old Pharo versions: on the menu of every category, since it acts on the whole baseline"
+
+	^ 'Clean the old Pharo versions...'
+	  -> [ self choosePharoVersionToKeep ifNotNil: [ :each | BslRemovePharoVersions keeping: each ] ]
 ]
 
 { #category : 'private - menus' }
@@ -1271,6 +1288,29 @@ StBaselinerPresenter >> otherActionsFor: aFinding [
 	"Associations from a label to a block: what the menu of aFinding offers besides its fixes"
 
 	^ (self cloneActionsFor: aFinding) , (self defineMethodActionsFor: aFinding)
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> ownActionsForCategory: aCategory [
+	"The actions adding an element to aCategory; for the projects, also removing the source directories of their repositories"
+
+	aCategory = #packages ifTrue: [
+		^ { ('Add a package...' -> [ (self request: 'Name of the new package') ifNotNil: [ :name | BslAddPackage name: name ] ]) } ].
+	aCategory = #groups ifTrue: [
+		^ { ('Add a group...' -> [ (self request: 'Name of the new group') ifNotNil: [ :name | BslAddGroup name: name members: #(  ) ] ]) } ].
+	^ {
+		  ('Add a project...' -> [
+			   (self request: 'Name of the project (its baseline is BaselineOf<name>)') ifNotNil: [ :name |
+				   (self request: 'Repository of the project, with a version, e.g. github://owner/repository:v1.0.0/src') ifNotNil: [
+					   :repository | BslAddProject name: name repository: repository ] ] ]).
+		  ('Remove the source directory from the GitHub and GitLab repositories' -> [ BslRemoveRepositoryPaths new ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> pharoVersionsToKeep [
+	"The Pharo versions the baseline mentions that cleaning can keep: all but the oldest, since keeping it removes nothing"
+
+	^ (BslRemovePharoVersions versionsIn: self model) allButFirst
 ]
 
 { #category : 'private - menus' }

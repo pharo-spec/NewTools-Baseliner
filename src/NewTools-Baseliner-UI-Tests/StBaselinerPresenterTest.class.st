@@ -74,8 +74,9 @@ StBaselinerPresenterTest >> findingMenuItemNames [
 
 { #category : 'helpers' }
 StBaselinerPresenterTest >> findingMenuItemNames: aFinding [
+	"The names of the actions of the menu of aFinding, after its first group, which explains it"
 
-	^ ((presenter findingMenuFor: aFinding) menuGroups flatCollect: [ :each | each menuItems ])
+	^ ((presenter findingMenuFor: aFinding) menuGroups allButFirst flatCollect: [ :each | each menuItems ])
 		  collect: [ :each | each name ]
 		  as: Array
 ]
@@ -527,6 +528,14 @@ StBaselinerPresenterTest >> testCleaningAppliesToEveryDeclarationOfTheSameBaseli
 	self deny: (changes first newSource includesSubstring: 'baseline: ''Clap''')
 ]
 
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testCleaningOffersTheVersionsButTheOldest [
+
+	presenter model: (self documentWithBaseline:
+		 'spec package: ''Core''. spec for: #''pharo12.x'' do: [ spec package: ''Core-P12'' ]. spec for: #( #''pharo6.x'' #''pharo7.x'' ) do: [ spec package: ''Core-Old'' ]').
+	self assert: presenter pharoVersionsToKeep equals: #( #'pharo7.x' #'pharo12.x' )
+]
+
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testCloningTheProjectOfAFindingClonesItsRepository [
 
@@ -809,7 +818,11 @@ StBaselinerPresenterTest >> testSelectingAnElementShowsItsDeclaration [
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testTheActionsOfACategory [
 
-	self assert: ((presenter actionsFor: #packages) collect: [ :each | each key ] as: Array) equals: #( 'Add a package...' )
+	self
+		assert: ((presenter actionsFor: #packages) collect: [ :each | each key ] as: Array)
+		equals: #( 'Add a package...' 'Clean the old Pharo versions...' ).
+	#( #projects #groups ) do: [ :each |
+		self assert: (presenter actionsFor: each) last key equals: 'Clean the old Pharo versions...' ]
 ]
 
 { #category : 'tests - transformations' }
@@ -1032,7 +1045,7 @@ StBaselinerPresenterTest >> testTheMenuOfAFindingOffersItsFixes [
 	| finding |
 	finding := presenter findingTable items detect: [ :each | each kind = #undeclaredName ].
 	self
-		assert: ((presenter findingMenuFor: finding) menuGroups first menuItems collect: [ :each | each name ] as: Array)
+		assert: ((presenter findingMenuFor: finding) menuGroups second menuItems collect: [ :each | each name ] as: Array)
 		equals: #( 'Add the package ''Model''' 'Remove the requirement of ''UI'' on ''Model''' )
 ]
 
@@ -1049,6 +1062,16 @@ StBaselinerPresenterTest >> testTheMenuOfAFindingOnAProjectNotClonedOffersToClon
 	self useBaselineWithAnUnpinnedClap.
 	presenter repositoryAccess beNotCloned: 'github://o/clap'.
 	self assert: self findingMenuItemNames equals: #( 'Clone github://o/clap' )
+]
+
+{ #category : 'tests - transformations' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingStartsWithExplain [
+
+	| finding |
+	finding := presenter findingTable items detect: [ :each | each kind = #undeclaredName ].
+	self
+		assert: ((presenter findingMenuFor: finding) menuGroups first menuItems collect: [ :each | each name ] as: Array)
+		equals: #( 'Explain' )
 ]
 
 { #category : 'tests - edit baseline' }

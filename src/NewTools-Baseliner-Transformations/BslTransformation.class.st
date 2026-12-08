@@ -19,7 +19,7 @@ BslTransformation exampleApplyAndUndo
 
 ## Usage
 
-1. Created by the checks of the validator, as the fixes of their findings (`BslFinding>>addFix:` in `BslUndeclaredNameCheck`, `BslEmptyGroupCheck`, `BslObsoleteMetacelloApiCheck`, `BslRequirementCheck`, `BslUnusedRequirementCheck`, `BslMissingPackageCheck`, `BslUndeclaredPackageCheck`), and by the menus of `StBaselinerPresenter>>actionsFor:`, with the class-side constructors of my subclasses.
+1. Created by the checks of the validator, as the fixes of their findings (`BslFinding>>addFix:` in `BslUndeclaredNameCheck`, `BslEmptyGroupCheck`, `BslObsoleteMetacelloApiCheck`, `BslRequirementCheck`, `BslUnusedRequirementCheck`, `BslMissingPackageCheck`, `BslUnusedPackageOnDiskCheck`), and by the menus of `StBaselinerPresenter>>actionsFor:`, with the class-side constructors of my subclasses.
 2. Previewed by `StBaselinerChangesPresenter>>transformation:document:` (`changesIn:`), applied by `BslBaselineDocument>>apply:`, described by `description`.
 3. Subclasses implement `editWith:` (record their edits in a `BslSourceEditor`), `checkPreconditionsIn:` (refuse with `refuse:`) and `description`.
 
