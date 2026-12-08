@@ -1,5 +1,5 @@
 "
-I report a package of the repository that the baseline declares under no profile (warning `#undeclaredPackage`): Metacello never loads it, though it is committed with the others. It is often a new package someone forgot to add to the baseline.
+I report a package of the repository that the baseline declares under no profile (warning `#unusedPackageOnDisk`): Metacello never loads it, though it is committed with the others. It is often a new package someone forgot to add to the baseline.
 
 For example, in this edited baseline of the Baseliner, which declares its other packages but forgets the validation:
 
@@ -19,7 +19,7 @@ The fix is to declare the package, with its requirements, or to remove it from t
 ## Examples
 
 ```
-BslUndeclaredPackageCheck exampleProblem
+BslUnusedPackageOnDiskCheck exampleProblem
 ```
 
 ## Design Rationale
@@ -30,7 +30,7 @@ BslUndeclaredPackageCheck exampleProblem
 
 "
 Class {
-	#name : 'BslUndeclaredPackageCheck',
+	#name : 'BslUnusedPackageOnDiskCheck',
 	#superclass : 'BslCodeCheck',
 	#category : 'NewTools-Baseliner-Validation-Checks',
 	#package : 'NewTools-Baseliner-Validation',
@@ -38,7 +38,7 @@ Class {
 }
 
 { #category : 'private - demo' }
-BslUndeclaredPackageCheck class >> demoDeclarations [
+BslUnusedPackageOnDiskCheck class >> demoDeclarations [
 	"The packages of the Baseliner, without the validation"
 
 	^ 'spec package: ''NewTools-Baseliner-Core''.
@@ -52,7 +52,7 @@ BslUndeclaredPackageCheck class >> demoDeclarations [
 ]
 
 { #category : 'checking' }
-BslUndeclaredPackageCheck >> check: aValidationContext [
+BslUnusedPackageOnDiskCheck >> check: aValidationContext [
 	"A package of the repository that the baseline declares under no profile: Metacello never loads it, though it is committed with the others. Only a repository with this baseline alone is looked at"
 
 	| names declared |
@@ -62,7 +62,7 @@ BslUndeclaredPackageCheck >> check: aValidationContext [
 	aValidationContext addAll:
 		(names reject: [ :each | (each beginsWith: 'BaselineOf') or: [ declared includes: each ] ] thenCollect: [ :each |
 			 (BslFinding
-				  warningKind: #undeclaredPackage
+				  warningKind: #unusedPackageOnDisk
 				  subject: each
 				  text: ('The package ''{1}'' is in the repository, but the baseline declares it under no profile' format: { each }))
 				 addFix: (BslAddPackage name: each);
@@ -70,7 +70,7 @@ BslUndeclaredPackageCheck >> check: aValidationContext [
 ]
 
 { #category : 'checking' }
-BslUndeclaredPackageCheck >> needsVersion [
+BslUnusedPackageOnDiskCheck >> needsVersion [
 
 	^ false
 ]

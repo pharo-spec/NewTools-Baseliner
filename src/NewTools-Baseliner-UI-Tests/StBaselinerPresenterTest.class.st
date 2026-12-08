@@ -569,6 +569,23 @@ StBaselinerPresenterTest >> testDoubleClickingARequirerSelectsItInTheTree [
 	self assert: presenter selectedElementName equals: 'Generators'
 ]
 
+{ #category : 'tests - filter' }
+StBaselinerPresenterTest >> testEmptyFilterShowsEveryElement [
+
+	presenter filterInput text: 'co'.
+	presenter filterInput text: ''.
+	self assert: ((presenter childrenOf: #packages) collect: [ :each | each name ]) asArray equals: #( 'Core' 'UI' )
+]
+
+{ #category : 'tests - filter' }
+StBaselinerPresenterTest >> testFilterKeepsOnlyTheElementsWhoseNameMatches [
+
+	presenter filterInput text: 'co'.
+	self assert: ((presenter childrenOf: #packages) collect: [ :each | each name ]) asArray equals: #( 'Core' ).
+	self assert: (presenter childrenOf: #projects) isEmpty.
+	self assert: (presenter childrenOf: #groups) isEmpty
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testOnlyTheSelectedProfileIsValidated [
 
@@ -877,13 +894,16 @@ StBaselinerPresenterTest >> testTheBaselineOfAProjectIsItsClassInTheImage [
 ]
 
 { #category : 'tests - dependents' }
-StBaselinerPresenterTest >> testTheCheckBoxesAreAboveTheTree [
+StBaselinerPresenterTest >> testTheCheckBoxesAreAboveTheTreeAndTheFilterBelow [
 
 	| treeColumn |
 	treeColumn := presenter layout children second children first children first.
-	self assert: (treeColumn children first children collect: [ :each | each ] as: Array) equals: { presenter dependentsCheckBox }.
+	self assert: (treeColumn children first children collect: [ :each | each ] as: Array) equals: {
+			presenter dependentsCheckBox.
+			presenter unusedOnDiskCheckBox }.
 	self assert: treeColumn children second identicalTo: presenter baselineLabel.
-	self assert: treeColumn children third identicalTo: presenter elementTree
+	self assert: treeColumn children third identicalTo: presenter elementTree.
+	self assert: treeColumn children fourth identicalTo: presenter filterInput
 ]
 
 { #category : 'tests' }
@@ -1288,6 +1308,14 @@ StBaselinerPresenterTest >> testUncheckingDependentsRemovesTheChildren [
 	self assert: self clapChildren isEmpty
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUncheckingUnusedOnDiskDoesNotLookForThem [
+
+	presenter unusedOnDiskCheckBox state: false.
+	self assert: (presenter checks noneSatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]).
+	self deny: presenter checks isEmpty
+]
+
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 
@@ -1307,6 +1335,12 @@ StBaselinerPresenterTest >> testUndoWritesThePreviousMethodBackToTheBaselineClas
 	presenter undo.
 	self assert: (presenter model origin baselineClass >> #baseline:) sourceCode equals: original.
 	self deny: presenter undoButton isEnabled
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUnusedPackagesOnDiskAreCheckedByDefault [
+
+	self assert: (presenter checks anySatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ])
 ]
 
 { #category : 'tests - clones' }

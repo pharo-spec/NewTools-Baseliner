@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", checked by default, runs `BslUnusedPackageOnDiskCheck`: unchecked, the packages on disk in the repository that the baseline never declares are not reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -56,7 +56,9 @@ Class {
 		'requirerList',
 		'baselineLabel',
 		'codeOrganizer',
-		'profileWarningLabel'
+		'profileWarningLabel',
+		'filterInput',
+		'unusedOnDiskCheckBox'
 	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
@@ -412,11 +414,19 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 				   tag }) ]
 ]
 
+{ #category : 'private - validating' }
+StBaselinerPresenter >> checks [
+	"The checks the validation runs: all of them, but the packages unused on disk when its check box is unchecked"
+
+	unusedOnDiskCheckBox state ifTrue: [ ^ BslCheck allChecks ].
+	^ BslCheck allChecks reject: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]
+]
+
 { #category : 'private - tree' }
 StBaselinerPresenter >> childrenOf: anItem [
-	"The elements of a category; when Dependents is checked, the projects declared by the baseline of a project, read from the image"
+	"The elements of a category whose name matches the filter; when Dependents is checked, the projects declared by the baseline of a project, read from the image"
 
-	anItem isString ifTrue: [ ^ self elementsIn: anItem ].
+	anItem isString ifTrue: [ ^ (self elementsIn: anItem) select: [ :each | self matchesFilter: each ] ].
 	^ (self nodeOf: anItem) ifNil: [ #(  ) ] ifNotNil: [ :node | node children ]
 ]
 
@@ -500,7 +510,9 @@ StBaselinerPresenter >> connectPresenters [
 		self validateBaseline.
 		self showProfile: each ].
 	dependentsCheckBox whenChangedDo: [ self showProfile: self profile ].
+	unusedOnDiskCheckBox whenChangedDo: [ self validateBaseline ].
 	allCheckBox whenChangedDo: [ self showFindings ].
+	filterInput whenTextChangedDo: [ self refreshTree ].
 	self connectElementTree.
 	findingTable whenSelectedItemChangedDo: [ :each | each ifNotNil: [ self showFinding: each ] ]
 ]
@@ -531,7 +543,7 @@ StBaselinerPresenter >> defaultElementPath [
 	"The path of the element selected when a baseline is shown: its first project, or its first package when it has no project"
 
 	#( #projects #packages ) do: [ :category |
-		(self elementsIn: category) ifNotEmpty: [ :elements | ^ self elementPathOf: elements first name ] ].
+		(self childrenOf: category) ifNotEmpty: [ :elements | ^ self elementPathOf: elements first name ] ].
 	^ #(  )
 ]
 
@@ -555,10 +567,12 @@ StBaselinerPresenter >> defaultLayout [
 					     add: (SpBoxLayout newLeftToRight
 						      spacing: 10;
 						      add: dependentsCheckBox expand: false;
+						      add: unusedOnDiskCheckBox expand: false;
 						      yourself)
 					     expand: false;
 					     add: baselineLabel expand: false;
 					     add: elementTree;
+					     add: filterInput expand: false;
 					     yourself);
 				    add: (SpPanedLayout newTopToBottom
 					     positionOfSlider: 30 percent;
@@ -673,7 +687,7 @@ StBaselinerPresenter >> elementPathOf: aName [
 	"The path in the tree of the element named aName: the index of its category, then its index there"
 
 	self categories doWithIndex: [ :category :index |
-		(self elementsIn: category) doWithIndex: [ :each :elementIndex |
+		(self childrenOf: category) doWithIndex: [ :each :elementIndex |
 			each name = aName ifTrue: [
 				^ {
 					  index.
@@ -752,6 +766,12 @@ StBaselinerPresenter >> explainFinding: aFinding [
 		  title: 'Explain: ' , aFinding kind;
 		  resize: 560 @ 320;
 		  yourself
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> filterInput [
+
+	^ filterInput
 ]
 
 { #category : 'private - menus' }
@@ -848,8 +868,17 @@ StBaselinerPresenter >> initializePresenters [
 		                      help:
 			                      'Show under each project the projects its own baseline declares, read from the BaselineOf classes loaded in this image, transitively. They are shaded: they cannot be edited here';
 		                      yourself.
+	unusedOnDiskCheckBox := self newCheckBox
+		                      label: 'Unused on disk';
+		                      state: true;
+		                      help: 'Report the packages of the repository that the baseline declares under no profile: Metacello never loads them';
+		                      yourself.
 	baselineLabel := self newLabel.
 	elementTree := self newElementTree.
+	filterInput := self newSearchInput
+		               placeholder: 'Filter elements';
+		               help: 'Show only the packages, groups and projects whose name contains this text';
+		               yourself.
 	requirerList := self newRequirerList.
 	"The sources shown are methods of a BaselineOf class: styled as such, their pattern and their arguments are known"
 	sourceCode := self newCode
@@ -887,7 +916,14 @@ StBaselinerPresenter >> initializeToolbar [
 		           add: (self newToolbarButton
 			            label: 'Validate';
 			            icon: (self iconNamed: #smallOk);
-			            help: 'Check the baseline under the selected profile; under the profile of this image, also against the code of its packages loaded in the image (missing, indirect and unused requires)';
+			            help: 'Check the baseline under the selected profile; under the profile of this image, also against the code of its packages loaded in the image (missing, indirect and unused requires).
+It already runs on its own when:
+- a baseline is opened or replaced,
+- you choose another profile,
+- a fix or Undo changes the baseline,
+- you press Refresh,
+- you tick or untick "Unused on disk".
+Press it to check the current state again';
 			            action: [ self validateAndReport ];
 			            yourself);
 		           add: (self newToolbarButton
@@ -1019,6 +1055,15 @@ StBaselinerPresenter >> listedFindings [
 	allCheckBox state ifTrue: [ ^ self shownFindings ].
 	name := self selectedElementName ifNil: [ ^ #(  ) ].
 	^ self findingsAbout: name
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> matchesFilter: aSpec [
+	"Whether the name of aSpec contains the text of the filter, ignoring case; every spec matches an empty filter"
+
+	| pattern |
+	pattern := filterInput text trimBoth.
+	^ pattern isEmpty or: [ aSpec name includesSubstring: pattern caseSensitive: false ]
 ]
 
 { #category : 'private - menus' }
@@ -1316,6 +1361,19 @@ StBaselinerPresenter >> refresh [
 	self model ifNil: [ ^ self ].
 	self model origin canSave ifFalse: [ ^ self modelChanged ].
 	self model: (BslBaselineDocument onClass: self model origin baselineClass)
+]
+
+{ #category : 'private - tree' }
+StBaselinerPresenter >> refreshTree [
+	"Show the tree again, after the filter changed; the element selected stays selected when it is still shown. Its path may no longer lead anywhere, the filter having already changed the children of the tree"
+
+	| selectedName |
+	selectedName := [ elementTree selectedItem ifNotNil: [ :item | item isString ifFalse: [ item name ] ] ]
+		                on: SubscriptOutOfBounds
+		                do: [ nil ].
+	elementTree roots: self categories.
+	self expandTree.
+	self selectElementNamed: selectedName
 ]
 
 { #category : 'private - release' }
@@ -1671,6 +1729,12 @@ StBaselinerPresenter >> undoButton [
 	^ undoButton
 ]
 
+{ #category : 'accessing' }
+StBaselinerPresenter >> unusedOnDiskCheckBox [
+
+	^ unusedOnDiskCheckBox
+]
+
 { #category : 'private - showing' }
 StBaselinerPresenter >> updateButtons [
 	"Enable undo when there is something to undo"
@@ -1723,6 +1787,7 @@ StBaselinerPresenter >> validateBaseline [
 
 	self profile ifNil: [ ^ self ].
 	report := (BslValidator on: self model)
+		          checks: self checks;
 		          profiles: { self profile };
 		          packageOrganizer: (self isCurrentProfile ifTrue: [ codeOrganizer ]);
 		          validate.
