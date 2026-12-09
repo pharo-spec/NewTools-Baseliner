@@ -63,6 +63,20 @@ BslCodeDependencies class >> onPackagesNamed: aCollectionOfNames in: aPackageOrg
 		  yourself
 ]
 
+{ #category : 'private' }
+BslCodeDependencies >> addOverridesOf: aPackage to: aDictionary [
+	"Add to aDictionary, from a package name to reasons, the packages defining the methods that the extension methods of aPackage override in a superclass of the class they extend: BlSvgPath>>hasCaps in Bloc-Alexandrie-SVG overrides BlElementGeometry>>hasCaps of Bloc, so it needs Bloc"
+
+	aPackage extensionMethods do: [ :method |
+		(method methodClass superclass ifNotNil: [ :superclass | superclass lookupSelector: method selector ]) ifNotNil: [ :overridden |
+			| target |
+			target := overridden package name asString.
+			target = aPackage name asString ifFalse: [
+				aDictionary at: target put: (aDictionary at: target ifAbsent: [ #(  ) ]) , { ('{1} overrides {2}' format: {
+					 method printString.
+					 overridden printString }) } ] ] ]
+]
+
 { #category : 'testing' }
 BslCodeDependencies >> doesPackage: aPackageName use: anotherPackageName [
 
@@ -123,7 +137,7 @@ BslCodeDependencies >> reasonsOf: aPackageName on: anotherPackageName [
 
 { #category : 'initialization' }
 BslCodeDependencies >> setPackages: aCollectionOfPackages organizer: aPackageOrganizer [
-	"Build the dependency graph of NewTools-DependencyAnalyser on aCollectionOfPackages. Its packages are made from the packages themselves, not looked up by name, so that packages of a private environment work too. Message sends are not analysed: that analysis reads the packages of the image"
+	"Build the dependency graph of NewTools-DependencyAnalyser on aCollectionOfPackages. Its packages are made from the packages themselves, not looked up by name, so that packages of a private environment work too. Message sends are not analysed: that analysis reads the packages of the image. The graph does not see that an extension method overriding a method of a superclass of the class it extends needs the package defining that method: addOverridesOf:to: adds it"
 
 	| packages |
 	organizer := aPackageOrganizer.
@@ -135,5 +149,6 @@ BslCodeDependencies >> setPackages: aCollectionOfPackages organizer: aPackageOrg
 	(StPackageRelationGraph onPackages: packages)
 		shouldComputeMessageSendDependencies: false;
 		build.
-	dependencies := (packages collect: [ :each | each packageName asString -> (self reasonsByTargetOf: each) ]) asDictionary
+	dependencies := (packages collect: [ :each | each packageName asString -> (self reasonsByTargetOf: each) ]) asDictionary.
+	aCollectionOfPackages do: [ :each | self addOverridesOf: each to: (dependencies at: each name asString) ]
 ]

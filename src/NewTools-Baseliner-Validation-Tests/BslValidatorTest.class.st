@@ -16,6 +16,31 @@ BslValidatorTest >> testACleanBaselineHasNoFinding [
 ]
 
 { #category : 'tests' }
+BslValidatorTest >> testAFindingMarkedAsWrongForAnotherBaselineIsKept [
+
+	| document finding |
+	document := BslBaselineDocument onCommonDeclarations: 'spec group: ''G'' with: #()'.
+	finding := (BslValidator on: document) validate findings first.
+	[
+		BslWrongFindings mark: finding of: 'BaselineOfSomethingElse'.
+		self assert: (BslValidator on: document) validate findings size equals: 1 ] ensure: [
+		BslWrongFindings unmark: finding of: 'BaselineOfSomethingElse' ]
+]
+
+{ #category : 'tests' }
+BslValidatorTest >> testAFindingMarkedAsWrongIsLeftOut [
+
+	| document finding |
+	document := BslBaselineDocument onCommonDeclarations: 'spec group: ''G'' with: #()'.
+	finding := (BslValidator on: document) validate findings first.
+	[
+		BslWrongFindings mark: finding of: document baselineClassName.
+		self assert: (BslValidator on: document) validate isEmpty ] ensure: [
+		BslWrongFindings unmark: finding of: document baselineClassName ].
+	self assert: (BslValidator on: document) validate findings size equals: 1
+]
+
+{ #category : 'tests' }
 BslValidatorTest >> testAProblemOfEveryProfileIsReportedOnceWithAllProfiles [
 
 	| document findings |

@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", unchecked by default, runs `BslUnusedPackageOnDiskCheck`, an optional check that no validator runs unless asked (not the release either): checked, the packages on disk in the repository that the baseline never declares are reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", unchecked by default, runs `BslUnusedPackageOnDiskCheck`, an optional check that no validator runs unless asked (not the release either): checked, the packages on disk in the repository that the baseline never declares are reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. A finding of an unused requirement can be marked as wrong (`BslWrongFindings`): the validator leaves it out, here and in the release. The marks ""wrong"" and ""not relevant"" are kept in the image across openings; ""Flush marks"", right of ""All"", enabled when there are some, forgets those of this baseline. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -58,7 +58,8 @@ Class {
 		'codeOrganizer',
 		'profileWarningLabel',
 		'filterInput',
-		'unusedOnDiskCheckBox'
+		'unusedOnDiskCheckBox',
+		'flushMarksButton'
 	],
 	#classInstVars : [
 		'irrelevantUnloadedPackages'
@@ -681,6 +682,7 @@ StBaselinerPresenter >> defaultLayout [
 					     spacing: 10;
 					     add: summaryLabel expand: false;
 					     add: allCheckBox expand: false;
+					     add: flushMarksButton expand: false;
 					     yourself)
 				    expand: false;
 				    add: findingTable;
@@ -919,6 +921,21 @@ StBaselinerPresenter >> fixIconOf: aFinding [
 	^ self iconNamed: #repair
 ]
 
+{ #category : 'actions' }
+StBaselinerPresenter >> flushMarks [
+	"Forget the findings of my baseline marked as wrong or not relevant, and validate again: they are all reported"
+
+	BslWrongFindings unmarkAllOf: self model baselineClassName.
+	self class irrelevantUnloadedPackages removeKey: self model baselineClassName ifAbsent: [ ].
+	self validateBaseline
+]
+
+{ #category : 'accessing' }
+StBaselinerPresenter >> flushMarksButton [
+
+	^ flushMarksButton
+]
+
 { #category : 'private - findings' }
 StBaselinerPresenter >> hasFix: aFinding [
 	"Whether the menu of aFinding offers something to solve it: a fix, an action on the clone of its project, or defining a missing method"
@@ -988,6 +1005,12 @@ StBaselinerPresenter >> initializePresenters [
 		               state: true;
 		               help: 'List the findings of every element; unchecked, only those of the element selected in the tree';
 		               yourself.
+	flushMarksButton := self newButton
+		                    label: 'Flush marks';
+		                    help: 'Forget the marks "wrong" and "not relevant" of this baseline, kept in the image across openings: its findings are all reported again';
+		                    action: [ self flushMarks ];
+		                    enabled: false;
+		                    yourself.
 	findingTable := self newFindingTable.
 	findingTable contextMenu: [ self findingMenuFor: findingTable selectedItem ]
 ]
@@ -1184,6 +1207,21 @@ StBaselinerPresenter >> markAsIrrelevant: aFinding [
 
 	self irrelevantUnloadedPackages add: aFinding subject.
 	self showFindings
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> markAsWrong: aFinding [
+	"Record aFinding as wrong for my baseline (BslWrongFindings), and validate again: the validator leaves it out from now on, here and in the release"
+
+	BslWrongFindings mark: aFinding of: self model baselineClassName.
+	self validateBaseline
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> markedCount [
+	"How many findings of my baseline are hidden by a mark, wrong or not relevant"
+
+	^ (BslWrongFindings markedCountOf: self model baselineClassName) + self irrelevantUnloadedPackages size
 ]
 
 { #category : 'private - tree' }
@@ -1574,8 +1612,9 @@ StBaselinerPresenter >> releaseTreeOf: aProjectSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> relevanceActionsFor: aFinding [
-	"Marking aFinding as not relevant, when it is about a package not loaded (not the info saying no package is)"
+	"Marking aFinding as not relevant, when it is about a package not loaded (not the info saying no package is); marking it as wrong, when it is an unused requirement the code analysis cannot see used"
 
+	aFinding kind = #unusedRequirement ifTrue: [ ^ { ('Mark as wrong' -> [ self markAsWrong: aFinding ]) } ].
 	(aFinding kind = #unloadedPackage and: [ aFinding subject ~= self model baselineClassName ]) ifFalse: [ ^ #(  ) ].
 	^ { ('Mark as not relevant' -> [ self markAsIrrelevant: aFinding ]) }
 ]
@@ -1794,11 +1833,12 @@ StBaselinerPresenter >> showFinding: aFinding [
 
 { #category : 'private - findings' }
 StBaselinerPresenter >> showFindings [
-	"List the findings of the last report to show (listedFindings), and count them in the summary line. Does not validate again"
+	"List the findings of the last report to show (listedFindings), and count them in the summary line, and the findings hidden by a mark on the Flush marks button. Does not validate again"
 
 	report ifNil: [ ^ self ].
 	findingTable items: self listedFindings.
-	summaryLabel label: (self summaryAtLevel: self validationLevel)
+	summaryLabel label: (self summaryAtLevel: self validationLevel).
+	self updateFlushMarksButton
 ]
 
 { #category : 'private - showing' }
@@ -1951,6 +1991,19 @@ StBaselinerPresenter >> updateCloneOf: aProjectSpec [
 				self inform: ('Cannot update the clone of {1}: {2}' format: {
 					 description projectUrl.
 					 error messageText }) ] ]
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> updateFlushMarksButton [
+	"Enabled only when findings of my baseline are hidden by a mark; its label counts them"
+
+	| count |
+	count := self markedCount.
+	flushMarksButton
+		label: (count = 0
+			 ifTrue: [ 'Flush marks' ]
+			 ifFalse: [ 'Flush marks (' , count printString , ')' ]);
+		enabled: count > 0
 ]
 
 { #category : 'private - findings' }

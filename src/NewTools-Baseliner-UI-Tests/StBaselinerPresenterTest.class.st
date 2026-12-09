@@ -635,6 +635,32 @@ StBaselinerPresenterTest >> testFilterKeepsOnlyTheElementsWhoseNameMatches [
 ]
 
 { #category : 'tests - findings' }
+StBaselinerPresenterTest >> testFlushMarksIsDisabledWithoutMarks [
+
+	self useBaseline: 'spec group: ''G'' with: #()'.
+	BslWrongFindings unmarkAllOf: presenter model baselineClassName.
+	presenter validateBaseline.
+	self deny: presenter flushMarksButton isEnabled
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testFlushMarksShowsTheMarkedFindingsAgain [
+
+	| finding |
+	self useBaseline: 'spec group: ''G'' with: #()'.
+	finding := presenter shownFindings detect: [ :each | each kind = #emptyGroup ].
+	[
+		BslWrongFindings mark: finding of: presenter model baselineClassName.
+		presenter validateBaseline.
+		self deny: (presenter shownFindings anySatisfy: [ :each | each kind = #emptyGroup ]).
+		self assert: presenter flushMarksButton isEnabled.
+		self assert: presenter flushMarksButton label equals: 'Flush marks (1)'.
+		presenter flushMarksButton performAction.
+		self assert: (presenter shownFindings anySatisfy: [ :each | each kind = #emptyGroup ]).
+		self deny: presenter flushMarksButton isEnabled ] ensure: [ BslWrongFindings unmarkAllOf: presenter model baselineClassName ]
+]
+
+{ #category : 'tests - findings' }
 StBaselinerPresenterTest >> testOnlyAnUnloadedPackageCanBeMarkedAsNotRelevant [
 
 	self useBaselineWithAnUnpinnedClap.
@@ -903,7 +929,8 @@ StBaselinerPresenterTest >> testTheAllCheckBoxIsRightOfTheSummary [
 	findingsColumn := presenter layout children second children second.
 	self assert: (findingsColumn children first children collect: [ :each | each ] as: Array) equals: {
 		presenter summaryLabel.
-		presenter allCheckBox }
+		presenter allCheckBox.
+		presenter flushMarksButton }
 ]
 
 { #category : 'tests - browsing' }
@@ -1442,6 +1469,14 @@ StBaselinerPresenterTest >> testUnusedRequirementOffersToBrowseTheDependantsOfTh
 		           yourself.
 	labels := (presenter otherActionsFor: finding) collect: [ :each | each key ].
 	self assert: (labels includes: 'Browse dependants of ''NewTools-Baseliner-Core''')
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUnusedRequirementOffersToMarkItAsWrong [
+
+	| finding |
+	finding := BslFinding infoKind: #unusedRequirement subject: 'NewTools-Baseliner-UI' text: 'unused'.
+	self assert: ((presenter otherActionsFor: finding) anySatisfy: [ :each | each key = 'Mark as wrong' ])
 ]
 
 { #category : 'tests - clones' }

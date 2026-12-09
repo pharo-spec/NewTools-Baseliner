@@ -46,6 +46,29 @@ BslCodeDependenciesTest >> testAnExtensionIsADependency [
 ]
 
 { #category : 'tests' }
+BslCodeDependenciesTest >> testAnExtensionOverridingAMethodOfASuperclassDependsOnItsPackage [
+	"BlSvgPath>>hasCaps in Bloc-Alexandrie-SVG overrides BlElementGeometry>>hasCaps of Bloc"
+
+	self defineClass: #RootA in: 'Root'.
+	self compile: 'hasCaps ^ false' in: #RootA.
+	self defineClass: #CoreA superclass: #RootA in: 'Core'.
+	self definePackage: 'Ext'.
+	self compile: 'hasCaps ^ true' in: #CoreA extendedBy: 'Ext'.
+	self assert: (self codeDependencies packagesUsedBy: 'Ext') asSet equals: #( 'Core' 'Root' ) asSet.
+	self assert: (self codeDependencies reasonsOf: 'Ext' on: 'Root') size equals: 1
+]
+
+{ #category : 'tests' }
+BslCodeDependenciesTest >> testAnExtensionOverridingNothingDoesNotDependOnTheSuperclass [
+
+	self defineClass: #RootA in: 'Root'.
+	self defineClass: #CoreA superclass: #RootA in: 'Core'.
+	self definePackage: 'Ext'.
+	self compile: 'hasCaps ^ true' in: #CoreA extendedBy: 'Ext'.
+	self assert: (self codeDependencies packagesUsedBy: 'Ext') asArray equals: #( 'Core' )
+]
+
+{ #category : 'tests' }
 BslCodeDependenciesTest >> testIncludesThePackagesItWasBuiltOn [
 
 	self defineClass: #CoreA in: 'Core'.

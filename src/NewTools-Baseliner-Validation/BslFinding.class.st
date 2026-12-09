@@ -241,3 +241,13 @@ BslFinding >> text [
 
 	^ text
 ]
+
+{ #category : 'accessing' }
+BslFinding >> wrongKey [
+	"What identifies me when marked as wrong (BslWrongFindings): the same problem found again has the same key"
+
+	^ {
+		  kind.
+		  subject.
+		  text }
+]

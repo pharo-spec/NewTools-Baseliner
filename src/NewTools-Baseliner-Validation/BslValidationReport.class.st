@@ -100,6 +100,13 @@ BslValidationReport >> isEmpty [
 	^ findings isEmpty
 ]
 
+{ #category : 'removing' }
+BslValidationReport >> removeMarkedAsWrongOf: aBaselineClassName [
+	"Drop the findings the user marked as wrong for this baseline (BslWrongFindings)"
+
+	findings removeAllSuchThat: [ :each | BslWrongFindings isMarked: each of: aBaselineClassName ]
+]
+
 { #category : 'accessing' }
 BslValidationReport >> warnings [
 

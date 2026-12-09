@@ -213,7 +213,7 @@ BslValidator >> setDocument: aDocument [
 
 { #category : 'validating' }
 BslValidator >> validate [
-	"Run my checks of my level under each of my profiles. A finding made under several profiles is reported once, with all of them. The checks against the code run under the profile of this image only: the code is the one of this image"
+	"Run my checks of my level under each of my profiles. A finding made under several profiles is reported once, with all of them. The checks against the code run under the profile of this image only: the code is the one of this image. The findings the user marked as wrong for this baseline (BslWrongFindings) are left out"
 
 	| report checksToRun |
 	report := BslValidationReport new.
@@ -227,6 +227,7 @@ BslValidator >> validate [
 			           report: report.
 		profile = BslProfile current ifTrue: [ context code: self code ].
 		checksToRun do: [ :check | (self canRun: check in: context) ifTrue: [ check check: context ] ] ].
+	report removeMarkedAsWrongOf: document baselineClassName.
 	^ report
 ]
 
