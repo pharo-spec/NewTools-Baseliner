@@ -35,6 +35,13 @@ BslCheck class >> allChecks [
 	^ ((self allSubclasses reject: [ :each | each isAbstract ]) sorted: [ :a :b | a name <= b name ]) collect: [ :each | each new ]
 ]
 
+{ #category : 'accessing' }
+BslCheck class >> defaultChecks [
+	"The checks a validator runs when none are given: all of them but the optional ones"
+
+	^ self allChecks reject: [ :each | each class isOptional ]
+]
+
 { #category : 'private - demo' }
 BslCheck class >> demoDeclarations [
 	"The declarations of a baseline showing the problem my check reports, the one of my class comment"
@@ -72,6 +79,13 @@ BslCheck class >> instanceCheck [
 BslCheck class >> isAbstract [
 
 	^ self = BslCheck
+]
+
+{ #category : 'accessing' }
+BslCheck class >> isOptional [
+	"An optional check runs only when asked for explicitly (BslValidator>>checks:); the validator leaves it out of defaultChecks"
+
+	^ false
 ]
 
 { #category : 'checking' }

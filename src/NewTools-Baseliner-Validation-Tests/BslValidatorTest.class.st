@@ -38,6 +38,13 @@ BslValidatorTest >> testAnUnreadableBaselineIsAnError [
 ]
 
 { #category : 'tests' }
+BslValidatorTest >> testDefaultChecksLeaveOutUnusedPackagesOnDisk [
+
+	self assert: ((BslValidator on: nil) checks noneSatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]).
+	self assert: (BslCheck allChecks anySatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ])
+]
+
+{ #category : 'tests' }
 BslValidatorTest >> testFindingsOfSeveralChecks [
 
 	| report |

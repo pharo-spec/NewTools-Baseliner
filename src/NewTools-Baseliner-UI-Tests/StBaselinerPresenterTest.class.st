@@ -74,9 +74,9 @@ StBaselinerPresenterTest >> findingMenuItemNames [
 
 { #category : 'helpers' }
 StBaselinerPresenterTest >> findingMenuItemNames: aFinding [
-	"The names of the actions of the menu of aFinding, after its first group, which explains it"
+	"The names of the actions of the menu of aFinding, between its first group, which explains it, and its last one, the tools on the whole baseline"
 
-	^ ((presenter findingMenuFor: aFinding) menuGroups allButFirst flatCollect: [ :each | each menuItems ])
+	^ ((presenter findingMenuFor: aFinding) menuGroups allButFirst allButLast flatCollect: [ :each | each menuItems ])
 		  collect: [ :each | each name ]
 		  as: Array
 ]
@@ -268,6 +268,22 @@ StBaselinerPresenterTest >> testAGroupIncludingTheSelectionIsBold [
 	self assert: (presenter elementTree displayBold value: (self elementNamed: 'GraphGenerators'))
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testALoadedPackageOffersToBrowseIt [
+
+	self useBaseline: 'spec package: ''NewTools-Baseliner-UI'''.
+	self assert: ((presenter menuFor: (presenter elementNamed: 'NewTools-Baseliner-UI')) menuGroups anySatisfy: [ :group |
+		 group menuItems anySatisfy: [ :item | item name = 'Browse package NewTools-Baseliner-UI' ] ])
+]
+
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testAPackageNotLoadedOffersNoPackageBrowse [
+
+	self useBaseline: 'spec package: ''Not-A-Loaded-Package'''.
+	self deny: ((presenter menuFor: (presenter elementNamed: 'Not-A-Loaded-Package')) menuGroups anySatisfy: [ :group |
+		 group menuItems anySatisfy: [ :item | item name beginsWith: 'Browse package' ] ])
+]
+
 { #category : 'tests - tree' }
 StBaselinerPresenterTest >> testAPackageShowsNoVersion [
 
@@ -403,6 +419,22 @@ StBaselinerPresenterTest >> testAnElementOfTheBaselineHasNoBackground [
 	self assert: (presenter backgroundColorOf: (presenter elementTree itemAtPath: (presenter elementPathOf: 'Clap'))) isNil
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testAnUnloadedPackageMarkedAsNotRelevantIsNotListed [
+
+	| organizer finding |
+	organizer := PackageOrganizer new.
+	organizer ensurePackage: 'Core'.
+	presenter codeOrganizer: organizer.
+	finding := presenter findingTable items detect: [ :each | each kind = #unloadedPackage and: [ each subject = 'UI' ] ].
+	[
+		((presenter otherActionsFor: finding) detect: [ :each | each key = 'Mark as not relevant' ]) value value.
+		self deny: (presenter findingTable items includes: finding).
+		presenter validateBaseline.
+		self deny: (presenter findingTable items anySatisfy: [ :each | each kind = #unloadedPackage and: [ each subject = 'UI' ] ]) ]
+		ensure: [ StBaselinerPresenter irrelevantUnloadedPackages removeKey: presenter model baselineClassName ifAbsent: [ ] ]
+]
+
 { #category : 'tests' }
 StBaselinerPresenterTest >> testAnotherProfileIsWarned [
 
@@ -499,6 +531,13 @@ StBaselinerPresenterTest >> testCheckingDependentsExpandsTheDependencies [
 		presenter withWindowDo: [ :window | window close ] ]
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testCheckingUnusedOnDiskLooksForThem [
+
+	presenter unusedOnDiskCheckBox state: true.
+	self assert: (presenter checks anySatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ])
+]
+
 { #category : 'tests - menus' }
 StBaselinerPresenterTest >> testCleaningAProjectDeclaredWithProjectOnlyRemovesTheSourceFolder [
 
@@ -593,6 +632,13 @@ StBaselinerPresenterTest >> testFilterKeepsOnlyTheElementsWhoseNameMatches [
 	self assert: ((presenter childrenOf: #packages) collect: [ :each | each name ]) asArray equals: #( 'Core' ).
 	self assert: (presenter childrenOf: #projects) isEmpty.
 	self assert: (presenter childrenOf: #groups) isEmpty
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testOnlyAnUnloadedPackageCanBeMarkedAsNotRelevant [
+
+	self useBaselineWithAnUnpinnedClap.
+	(presenter otherActionsFor: self unpinnedFinding) do: [ :each | self deny: each key equals: 'Mark as not relevant' ]
 ]
 
 { #category : 'tests' }
@@ -1031,6 +1077,16 @@ StBaselinerPresenterTest >> testTheMenuOfABaselineNotInTheImageDoesNotBrowse [
 	self deny: (self menuItemNames anySatisfy: [ :each | each beginsWith: 'Browse' ])
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerPresenterTest >> testTheMenuOfAFindingEndsWithTheToolsOnTheBaseline [
+
+	| names |
+	self useBaselineWithAnUnpinnedClap.
+	names := (presenter findingMenuFor: self unpinnedFinding) menuGroups last menuItems collect: [ :each | each name ] as: Array.
+	self assert: names first equals: 'Analyse the dependencies of the baseline'.
+	names allButFirst do: [ :each | self assert: (each beginsWith: 'Browse ') ]
+]
+
 { #category : 'tests - clones' }
 StBaselinerPresenterTest >> testTheMenuOfAFindingNotOnAProjectOffersNoClone [
 
@@ -1331,14 +1387,6 @@ StBaselinerPresenterTest >> testUncheckingDependentsRemovesTheChildren [
 	self assert: self clapChildren isEmpty
 ]
 
-{ #category : 'tests - findings' }
-StBaselinerPresenterTest >> testUncheckingUnusedOnDiskDoesNotLookForThem [
-
-	presenter unusedOnDiskCheckBox state: false.
-	self assert: (presenter checks noneSatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]).
-	self deny: presenter checks isEmpty
-]
-
 { #category : 'tests - transformations' }
 StBaselinerPresenterTest >> testUndoTakesTheTransformationBack [
 
@@ -1361,9 +1409,39 @@ StBaselinerPresenterTest >> testUndoWritesThePreviousMethodBackToTheBaselineClas
 ]
 
 { #category : 'tests - findings' }
-StBaselinerPresenterTest >> testUnusedPackagesOnDiskAreCheckedByDefault [
+StBaselinerPresenterTest >> testUnusedPackagesOnDiskAreNotCheckedByDefault [
 
-	self assert: (presenter checks anySatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ])
+	self deny: presenter unusedOnDiskCheckBox state.
+	self assert: (presenter checks noneSatisfy: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]).
+	self deny: presenter checks isEmpty
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUnusedRequirementOfUnloadedPackageOffersNoBrowse [
+
+	| finding |
+	finding := BslFinding infoKind: #unusedRequirement subject: 'Not-A-Loaded-Package' text: 'unused'.
+	self deny: ((presenter otherActionsFor: finding) anySatisfy: [ :each | each key beginsWith: 'Browse' ])
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUnusedRequirementOffersToBrowseItsUser [
+
+	| finding labels |
+	finding := BslFinding infoKind: #unusedRequirement subject: 'NewTools-Baseliner-UI' text: 'unused'.
+	labels := (presenter otherActionsFor: finding) collect: [ :each | each key ].
+	self assert: (labels includes: 'Browse package ''NewTools-Baseliner-UI''')
+]
+
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testUnusedRequirementOffersToBrowseTheDependantsOfTheRequiredPackage [
+
+	| finding labels |
+	finding := (BslFinding infoKind: #unusedRequirement subject: 'Not-A-Loaded-Package' text: 'unused')
+		           addFix: (BslRemoveRequirement package: 'Not-A-Loaded-Package' requirement: 'NewTools-Baseliner-Core');
+		           yourself.
+	labels := (presenter otherActionsFor: finding) collect: [ :each | each key ].
+	self assert: (labels includes: 'Browse dependants of ''NewTools-Baseliner-Core''')
 ]
 
 { #category : 'tests - clones' }

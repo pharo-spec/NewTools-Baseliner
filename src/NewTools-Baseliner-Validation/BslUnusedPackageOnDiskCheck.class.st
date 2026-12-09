@@ -51,6 +51,13 @@ BslUnusedPackageOnDiskCheck class >> demoDeclarations [
 		spec package: ''NewTools-Baseliner-UI-Tests'''
 ]
 
+{ #category : 'accessing' }
+BslUnusedPackageOnDiskCheck class >> isOptional [
+	"Reading the packages of the repository on disk is slow, and many repositories hold packages no baseline loads on purpose: run only when the user asks for it"
+
+	^ true
+]
+
 { #category : 'checking' }
 BslUnusedPackageOnDiskCheck >> check: aValidationContext [
 	"A package of the repository that the baseline declares under no profile: Metacello never loads it, though it is committed with the others. Only a repository with this baseline alone is looked at"

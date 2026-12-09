@@ -36,14 +36,13 @@ BslProjectTransformationTest >> testCleaningAlsoRemovesTheSourceFolder [
 	| changes |
 	document := self documentDeclaring: #( 'spec baseline: ''W'' with: [ spec repository: ''github://o/w:v1.0.0/src'' ].' ).
 	changes := (BslDeclareWithProject project: 'W' removingPath: true) changesIn: document.
-	self assert: (changes first newSource includesSubstring: 'spec project: ''W'' with: [
-			spec
-				className: ''BaselineOfW'';
-				repository: ''github://o/w:v1.0.0'' ].')
+	self assert:
+		(changes first newSource includesSubstring: 'spec project: ''W'' with: [ spec repository: ''github://o/w:v1.0.0'' ].')
 ]
 
 { #category : 'tests - project declarations' }
 BslProjectTransformationTest >> testDeclareWithProject [
+	"No className: is added: Metacello resolves BaselineOfW for project: 'W' as for baseline: 'W'"
 
 	| changes |
 	document := self documentDeclaring:
@@ -51,9 +50,9 @@ BslProjectTransformationTest >> testDeclareWithProject [
 	changes := (BslDeclareWithProject project: 'W') changesIn: document.
 	self assert: (changes first newSource includesSubstring: 'spec project: ''W'' with: [
 			spec
-				className: ''BaselineOfW'';
 				repository: ''github://o/w:v1.0.0/src'';
-				loads: #( ''Core'' ) ].')
+				loads: #( ''Core'' ) ].').
+	self deny: (changes first newSource includesSubstring: 'className:')
 ]
 
 { #category : 'tests - project declarations' }

@@ -86,7 +86,7 @@ BslValidator >> canRun: aCheck in: aValidationContext [
 { #category : 'accessing' }
 BslValidator >> checks [
 
-	^ checks ifNil: [ checks := BslCheck allChecks ]
+	^ checks ifNil: [ checks := BslCheck defaultChecks ]
 ]
 
 { #category : 'accessing' }

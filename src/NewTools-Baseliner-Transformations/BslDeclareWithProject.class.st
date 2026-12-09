@@ -92,27 +92,22 @@ BslDeclareWithProject >> checkPreconditionsIn: aSourceEditor [
 
 { #category : 'private' }
 BslDeclareWithProject >> declarationTextOf: aNode in: aSelector with: aSourceEditor [
-	"The text of the project:with: declaration replacing aNode, a baseline:with: declaration: one cascade when every statement of its block is a message to the spec, otherwise className: as a statement of its own before the others"
+	"The text of the project:with: declaration replacing aNode, a baseline:with: declaration, with the same messages: no className: is added, Metacello resolves BaselineOf<name> for a project:with: as for a baseline:with:. One cascade when every statement of its block is a message to the spec, otherwise the statements as they are"
 
-	| specName statements messageLists className body |
+	| specName statements messageLists body |
 	specName := aSourceEditor specName.
 	statements := aNode arguments last body statements.
 	messageLists := statements collect: [ :each | self specMessagesOf: each with: aSourceEditor ].
-	className := (messageLists anySatisfy: [ :each |
-		              each isNotNil and: [ each anySatisfy: [ :message | message selector = #className: ] ] ])
-		             ifTrue: [ #(  ) ]
-		             ifFalse: [ { ('className: ' , ('BaselineOf' , project) printString) } ].
 	body := (messageLists allSatisfy: [ :each | each isNotNil ])
 		        ifTrue: [
 			        self
-				        cascadeOf: className , (messageLists flatCollect: [ :each | self textsOf: each in: aSelector with: aSourceEditor ])
+				        cascadeOf: (messageLists flatCollect: [ :each | self textsOf: each in: aSelector with: aSourceEditor ])
 				        with: aSourceEditor ]
 		        ifFalse: [
-			        '. ' join: (className collect: [ :each | self cascadeOf: { each } with: aSourceEditor ])
-				        , (statements with: messageLists collect: [ :statement :messages |
-					         messages
-						         ifNil: [ aSourceEditor textOf: statement in: aSelector ]
-						         ifNotNil: [ self cascadeOf: (self textsOf: messages in: aSelector with: aSourceEditor) with: aSourceEditor ] ]) ].
+			        '. ' join: (statements with: messageLists collect: [ :statement :messages |
+				         messages
+					         ifNil: [ aSourceEditor textOf: statement in: aSelector ]
+					         ifNotNil: [ self cascadeOf: (self textsOf: messages in: aSelector with: aSourceEditor) with: aSourceEditor ] ]) ].
 	^ '{1} project: {2} with: [ {3} ]' format: {
 		  aNode receiver name.
 		  (aSourceEditor textOf: aNode arguments first in: aSelector).

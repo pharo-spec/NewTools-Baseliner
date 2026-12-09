@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", checked by default, runs `BslUnusedPackageOnDiskCheck`: unchecked, the packages on disk in the repository that the baseline never declares are not reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", unchecked by default, runs `BslUnusedPackageOnDiskCheck`, an optional check that no validator runs unless asked (not the release either): checked, the packages on disk in the repository that the baseline never declares are reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -60,6 +60,9 @@ Class {
 		'filterInput',
 		'unusedOnDiskCheckBox'
 	],
+	#classInstVars : [
+		'irrelevantUnloadedPackages'
+	],
 	#category : 'NewTools-Baseliner-UI',
 	#package : 'NewTools-Baseliner-UI'
 }
@@ -99,6 +102,19 @@ StBaselinerPresenter class >> instanceWithProblems [
 	^ self newApplication: SpApplication new model: BslBaselineDocument instanceWithProblems
 ]
 
+{ #category : 'not relevant findings' }
+StBaselinerPresenter class >> irrelevantUnloadedPackages [
+	"From the name of a baseline class to the names of its packages whose #unloadedPackage finding was marked as not relevant: kept in the image, so a Baseliner opened again on the baseline still hides them"
+
+	^ irrelevantUnloadedPackages ifNil: [ irrelevantUnloadedPackages := Dictionary new ]
+]
+
+{ #category : 'not relevant findings' }
+StBaselinerPresenter class >> irrelevantUnloadedPackagesOf: aBaselineClassName [
+
+	^ self irrelevantUnloadedPackages at: aBaselineClassName ifAbsentPut: [ Set new ]
+]
+
 { #category : 'world menu' }
 StBaselinerPresenter class >> menuCommandOn: aBuilder [
 	"The Baseline Editor in the Versioning group of the Sources menu, just after the Git Repositories Browser"
@@ -132,6 +148,12 @@ StBaselinerPresenter class >> openOnClass: aBaselineClass [
 	"Open a Baseliner on the BaselineOf class aBaselineClass of the image"
 
 	^ self openOn: (BslBaselineDocument onClass: aBaselineClass)
+]
+
+{ #category : 'not relevant findings' }
+StBaselinerPresenter class >> resetIrrelevantUnloadedPackages [
+
+	irrelevantUnloadedPackages := nil
 ]
 
 { #category : 'private - menus' }
@@ -218,11 +240,42 @@ StBaselinerPresenter >> actionsForProject: aSpec [
 ]
 
 { #category : 'private - menus' }
-StBaselinerPresenter >> addBrowseGroupTo: aMenu for: anItem [
-	"Browsing the baseline class of anItem, when the image has it"
+StBaselinerPresenter >> addBaselineToolsGroupTo: aMenu [
+	"Analysing the dependencies of the packages of the baseline, and browsing the baseline class when the image has it"
 
-	(self classToBrowseFor: anItem) ifNotNil: [ :aClass |
-		aMenu addGroup: [ :group |
+	aMenu addGroup: [ :group |
+		group addItem: [ :item |
+			item
+				name: 'Analyse the dependencies of the baseline';
+				icon: (self iconNamed: #package);
+				help: 'Open the Dependency Analyser on the packages of the baseline loaded in the image';
+				action: [ self openDependencyAnalyser ] ].
+		self imageBaselineClass ifNotNil: [ :aClass |
+			group addItem: [ :item |
+				item
+					name: 'Browse ' , aClass name;
+					icon: (self iconNamed: #smallSystemBrowser);
+					help: 'Browse the baseline class';
+					action: [ aClass browse ] ] ] ]
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> addBrowseGroupTo: aMenu for: anItem [
+	"Browsing the baseline class of anItem, when the image has it, and, for a package loaded in the image, the package itself"
+
+	| aClass browsablePackage |
+	aClass := self classToBrowseFor: anItem.
+	browsablePackage := self loadedPackageOf: anItem.
+	(aClass isNil and: [ browsablePackage isNil ]) ifTrue: [ ^ self ].
+	aMenu addGroup: [ :group |
+		browsablePackage ifNotNil: [
+			group addItem: [ :item |
+				item
+					name: 'Browse package ' , anItem name;
+					icon: (self iconNamed: #package);
+					help: 'Browse the package in the system browser';
+					action: [ browsablePackage browse ] ] ].
+		aClass ifNotNil: [
 			group addItem: [ :item |
 				item
 					name: 'Browse ' , aClass name;
@@ -348,6 +401,13 @@ StBaselinerPresenter >> baselineLabel [
 	^ baselineLabel
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> baselinePackageNamesInImage [
+	"The names of the packages of the baseline, under the profile shown, that the image has"
+
+	^ ((self elementsIn: #packages) collect: [ :each | each name ]) select: [ :each | self packageOrganizer hasPackage: each ]
+]
+
 { #category : 'actions' }
 StBaselinerPresenter >> browseBaselineClass [
 	"Browse the baseline class of the selected element, on the method declaring it when it has one"
@@ -364,6 +424,25 @@ StBaselinerPresenter >> browseBaselineClassOf: anItem [
 	selector := self declarationSelectorOf: anItem.
 	(selector isNotNil and: [ aClass includesSelector: selector ]) ifTrue: [ ^ (aClass >> selector) browse ].
 	aClass browse
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> browseUserActionsFor: aFinding [
+	"For an unused requirement: browsing the package declaring it, and the dependants of the package required (as 'Browse dependants' in the package pane of Calypso), to see who really uses it. Each one only when its package is loaded"
+
+	| actions required |
+	aFinding kind = #unusedRequirement ifFalse: [ ^ #(  ) ].
+	actions := OrderedCollection new.
+	(self packageOrganizer hasPackage: aFinding subject) ifTrue: [
+		actions
+			add: ('Browse package ''{1}''' format: { aFinding subject }) -> [ (self packageOrganizer packageNamed: aFinding subject) browse ];
+			add: ('Analyse the dependencies of ''{1}''' format: { aFinding subject })
+				-> [ (StPackageAnalyzerPresenter onPackagesNamed: { aFinding subject }) open ] ].
+	required := self requiredPackageOf: aFinding.
+	(required notNil and: [ self packageOrganizer hasPackage: required ]) ifTrue: [
+		actions add: ('Browse dependants of ''{1}''' format: { required })
+			-> [ (StPackageDependenciesPresenter onDependantsOfPackagesNamed: { required }) open ] ].
+	^ actions asArray
 ]
 
 { #category : 'private - tree' }
@@ -408,10 +487,10 @@ StBaselinerPresenter >> changeTagTransformationFor: aSpec [
 
 { #category : 'private - validating' }
 StBaselinerPresenter >> checks [
-	"The checks the validation runs: all of them, but the packages unused on disk when its check box is unchecked"
+	"The default checks, and the unused-on-disk one only when its check box is checked"
 
-	unusedOnDiskCheckBox state ifTrue: [ ^ BslCheck allChecks ].
-	^ BslCheck allChecks reject: [ :each | each isKindOf: BslUnusedPackageOnDiskCheck ]
+	unusedOnDiskCheckBox state ifTrue: [ ^ BslCheck defaultChecks , { BslUnusedPackageOnDiskCheck new } ].
+	^ BslCheck defaultChecks
 ]
 
 { #category : 'private - tree' }
@@ -793,28 +872,29 @@ StBaselinerPresenter >> filterInput [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> findingMenuFor: aFinding [
-	"A menu explaining aFinding, with its fixes, and the actions solving it without changing the baseline: on the clone of its project, or defining the method of a missing doit"
+	"A menu explaining aFinding, with its fixes, the actions solving it without changing the baseline: on the clone of its project, or defining the method of a missing doit, and the tools looking at the whole baseline"
 
 	| menu |
 	menu := self newMenu.
 	aFinding ifNil: [ ^ menu ].
 	menu addGroup: [ :group |
+		group addItem: [ :item |
+			item
+				name: 'Explain';
+				action: [ self explainFinding: aFinding ] ] ].
+	menu addGroup: [ :group |
+		aFinding fixes do: [ :each |
 			group addItem: [ :item |
-					item
-						name: 'Explain';
-						action: [ self explainFinding: aFinding ] ] ].
+				item
+					name: each description;
+					action: [ self previewAndApply: each ] ] ] ].
 	menu addGroup: [ :group |
-			aFinding fixes do: [ :each |
-					group addItem: [ :item |
-							item
-								name: each description;
-								action: [ self previewAndApply: each ] ] ] ].
-	menu addGroup: [ :group |
-			(self otherActionsFor: aFinding) do: [ :each |
-					group addItem: [ :item |
-							item
-								name: each key;
-								action: each value ] ] ].
+		(self otherActionsFor: aFinding) do: [ :each |
+			group addItem: [ :item |
+				item
+					name: each key;
+					action: each value ] ] ].
+	self addBaselineToolsGroupTo: menu.
 	^ menu
 ]
 
@@ -887,7 +967,7 @@ StBaselinerPresenter >> initializePresenters [
 		                      yourself.
 	unusedOnDiskCheckBox := self newCheckBox
 		                      label: 'Unused on disk';
-		                      state: true;
+		                      state: false;
 		                      help: 'Report the packages of the repository that the baseline declares under no profile: Metacello never loads them';
 		                      yourself.
 	baselineLabel := self newLabel.
@@ -972,6 +1052,13 @@ StBaselinerPresenter >> initializeWindow: aWindowPresenter [
 		initialExtent: 1000 @ 700
 ]
 
+{ #category : 'private - findings' }
+StBaselinerPresenter >> irrelevantUnloadedPackages [
+	"The names of the packages of my baseline whose #unloadedPackage finding was marked as not relevant"
+
+	^ self class irrelevantUnloadedPackagesOf: self model baselineClassName
+]
+
 { #category : 'private - menus' }
 StBaselinerPresenter >> isCopy: aProjectName [
 
@@ -1010,6 +1097,13 @@ StBaselinerPresenter >> isIndirectRequirer: anItem [
 	"Whether anItem needs the element selected in the tree only through other elements: italic in the tree"
 
 	^ (self chainLengthOfRequirer: anItem) ifNil: [ false ] ifNotNil: [ :length | length > 2 ]
+]
+
+{ #category : 'private - findings' }
+StBaselinerPresenter >> isIrrelevant: aFinding [
+	"Whether aFinding was marked as not relevant: only a package not loaded can be"
+
+	^ aFinding kind = #unloadedPackage and: [ self irrelevantUnloadedPackages includes: aFinding subject ]
 ]
 
 { #category : 'private - menus' }
@@ -1072,6 +1166,24 @@ StBaselinerPresenter >> listedFindings [
 	allCheckBox state ifTrue: [ ^ self shownFindings ].
 	name := self selectedElementName ifNil: [ ^ #(  ) ].
 	^ self findingsAbout: name
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> loadedPackageOf: anItem [
+	"The package of the image that anItem declares; nil for a category, a group, a project, or a package not loaded"
+
+	anItem isSymbol ifTrue: [ ^ nil ].
+	anItem isPackageSpec ifFalse: [ ^ nil ].
+	(self packageOrganizer hasPackage: anItem name) ifFalse: [ ^ nil ].
+	^ self packageOrganizer packageNamed: anItem name
+]
+
+{ #category : 'actions' }
+StBaselinerPresenter >> markAsIrrelevant: aFinding [
+	"Stop listing aFinding, a package not loaded, for my baseline"
+
+	self irrelevantUnloadedPackages add: aFinding subject.
+	self showFindings
 ]
 
 { #category : 'private - tree' }
@@ -1210,6 +1322,34 @@ StBaselinerPresenter >> nodeOf: anItem [
 	^ self dependencyNodeOf: anItem
 ]
 
+{ #category : 'private - menus' }
+StBaselinerPresenter >> openDeclarationActionsFor: aFinding [
+	"For a missing requirement, analysing the dependencies of the package aFinding is about, when it is loaded. For another requirement problem, opening the baseline on the method declaring the package; none when the image has no baseline class or no such method"
+
+	| aClass selector |
+	aFinding kind = #missingRequirement ifTrue: [
+		(self packageOrganizer hasPackage: aFinding subject) ifFalse: [ ^ #(  ) ].
+		^ { (('Analyse the dependencies of ''{1}''' format: { aFinding subject })
+		   -> [ (StPackageAnalyzerPresenter onPackagesNamed: { aFinding subject }) open ]) } ].
+	(#( #unusedRequirement #indirectRequirement ) includes: aFinding kind) ifFalse: [ ^ #(  ) ].
+	aClass := self imageBaselineClass ifNil: [ ^ #(  ) ].
+	selector := (self model declarationsNamed: aFinding subject in: self profile)
+		            ifEmpty: [ ^ #(  ) ]
+		            ifNotEmpty: [ :declarations | declarations first location selector ].
+	(aClass includesSelector: selector) ifFalse: [ ^ #(  ) ].
+	^ { (('Browse baseline of ''{1}''' format: { aFinding subject }) -> [ (aClass >> selector) browse ]) }
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> openDependencyAnalyser [
+	"Open the Dependency Analyser on the packages of the baseline loaded in the image"
+
+	| names |
+	names := self baselinePackageNamesInImage.
+	names ifEmpty: [ ^ self inform: 'No package of the baseline is loaded in the image' ].
+	^ (StPackageAnalyzerPresenter onPackagesNamed: names) open
+]
+
 { #category : 'actions' }
 StBaselinerPresenter >> openFromImage [
 	"Ask for a BaselineOf class of the image and show it"
@@ -1287,7 +1427,8 @@ StBaselinerPresenter >> openReleaseWith: aRepositoryAccess [
 StBaselinerPresenter >> otherActionsFor: aFinding [
 	"Associations from a label to a block: what the menu of aFinding offers besides its fixes"
 
-	^ (self cloneActionsFor: aFinding) , (self defineMethodActionsFor: aFinding)
+	^ (self cloneActionsFor: aFinding) , (self defineMethodActionsFor: aFinding) , (self openDeclarationActionsFor: aFinding)
+	  , (self browseUserActionsFor: aFinding) , (self relevanceActionsFor: aFinding)
 ]
 
 { #category : 'private - menus' }
@@ -1432,6 +1573,14 @@ StBaselinerPresenter >> releaseTreeOf: aProjectSpec [
 ]
 
 { #category : 'private - menus' }
+StBaselinerPresenter >> relevanceActionsFor: aFinding [
+	"Marking aFinding as not relevant, when it is about a package not loaded (not the info saying no package is)"
+
+	(aFinding kind = #unloadedPackage and: [ aFinding subject ~= self model baselineClassName ]) ifFalse: [ ^ #(  ) ].
+	^ { ('Mark as not relevant' -> [ self markAsIrrelevant: aFinding ]) }
+]
+
+{ #category : 'private - menus' }
 StBaselinerPresenter >> removePathTransformationOf: aSpec [
 	"Removing the source folder of the repository of aSpec, nil when it names none on GitHub or GitLab"
 
@@ -1500,6 +1649,13 @@ StBaselinerPresenter >> request: aString initialAnswer: anotherString [
 		  label: aString;
 		  text: anotherString;
 		  openModal
+]
+
+{ #category : 'private - menus' }
+StBaselinerPresenter >> requiredPackageOf: aFinding [
+	"The package an unused requirement finding names as required, read from its removal fix; nil when it has none"
+
+	^ aFinding fixes detect: [ :each | each isKindOf: BslRemoveRequirement ] ifFound: [ :fix | fix member ] ifNone: [ nil ]
 ]
 
 { #category : 'private - requirers' }
@@ -1685,11 +1841,12 @@ StBaselinerPresenter >> showRequirersOfSelection [
 
 { #category : 'private - findings' }
 StBaselinerPresenter >> shownFindings [
-	"The findings of the last report concerning the profile shown in the tree (found under it, or under no profile), errors first"
+	"The findings of the last report concerning the profile shown in the tree (found under it, or under no profile), errors first; but those marked as not relevant"
 
 	| profile |
 	profile := self profile.
-	^ (report findings select: [ :each | profile isNil or: [ each profiles isEmpty or: [ each profiles includes: profile ] ] ])
+	^ (report findings select: [ :each |
+		   (profile isNil or: [ each profiles isEmpty or: [ each profiles includes: profile ] ]) and: [ (self isIrrelevant: each) not ] ])
 		  sorted: [ :a :b | (self rankOf: a) <= (self rankOf: b) ]
 ]
 

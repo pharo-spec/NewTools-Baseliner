@@ -206,7 +206,7 @@ BslReleaseTree >> access [
 
 { #category : 'private - building' }
 BslReleaseTree >> addDependenciesOf: aNode from: aDocument to: aQueue [
-	"Make the projects aDocument depends on the children of aNode, one per baseline class (dependencyGroupsIn:), the identity of a project in a release: its node is named after that class, whatever names (aliases) the parents use. Each declaration that is not a copy is recorded as an alias of the node in aNode, so that pinning it again edits it; a copy follows its source. A project met for the first time gets the declaration checks (1-7) on its first declaration, then evaluate: (9-21), and is queued with the baseline telling its own dependencies; its other declarations, and a project met again, get check 8. A project:with: without className: names no baseline: it is not supported. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
+	"Make the projects aDocument depends on the children of aNode, one per baseline class (dependencyGroupsIn:), the identity of a project in a release: its node is named after that class, whatever names (aliases) the parents use. Each declaration that is not a copy is recorded as an alias of the node in aNode, so that pinning it again edits it; a copy follows its source. A project met for the first time gets the declaration checks (1-7) on its first declaration, then evaluate: (9-21), and is queued with the baseline telling its own dependencies; its other declarations, and a project met again, get check 8. A project whose spec Metacello resolves to no class name names no baseline: it is not supported. A project:with: without className: is not such a project: Metacello resolves BaselineOf<name> for it, as for a baseline:with:. A child knows its parent before it is checked, so that its reasons can name the baseline pinning it"
 
 	(self dependencyGroupsIn: aDocument) do: [ :group |
 		| id child |
@@ -431,7 +431,7 @@ BslReleaseTree >> declare: aNode in: aDocument [
 
 { #category : 'private - building' }
 BslReleaseTree >> dependencyGroupsIn: aDocument [
-	"The projects aDocument depends on for the profile of this image, grouped by the BaselineOf class Metacello loads for them (the className of their specs, resolved for a copy): this class is the identity of a project in a release, their names only aliases local to aDocument. Answer associations from that class name (nil for a project:with: without className:, which is no baseline) to the names declaring it, a declaration that is not a copy first. None when Metacello cannot build that version"
+	"The projects aDocument depends on for the profile of this image, grouped by the BaselineOf class Metacello loads for them (the className of their specs, resolved for a copy): this class is the identity of a project in a release, their names only aliases local to aDocument. Answer associations from that class name (nil when Metacello resolves no class name for a project, which is then no baseline; a project:with: without className: resolves to BaselineOf<name>) to the names declaring it, a declaration that is not a copy first. None when Metacello cannot build that version"
 
 	| groups |
 	groups := OrderedCollection new.

@@ -218,6 +218,15 @@ Done (built before the transformations, read-only for now):
   starts with the last search.
 - A "Release..." button opens the release window (`StBaselinerReleasePresenter`) on the baseline shown (see
   section 13).
+- "Unused on disk" (beside "Dependents") is unchecked by default. `BslUnusedPackageOnDiskCheck` is an optional check
+  (`BslCheck class>>isOptional`): `BslCheck class>>defaultChecks`, which validators run when no checks are given,
+  leaves it out, so the release never runs it. Checking the box adds it.
+- Menus to browse code: a package of the tree has "Browse package X" when it is loaded. An unused requirement
+  ('Bloc' requires 'Bloc-Display') has "Browse package 'Bloc'", "Analyse the dependencies of 'Bloc'", "Browse
+  baseline of 'Bloc'" and "Browse dependants of 'Bloc-Display'" (the tool of "Browse dependants" in Calypso,
+  `StPackageDependenciesPresenter onDependantsOfPackagesNamed:`).
+- Cleaning (`BslDeclareWithProject`) turns `baseline: 'X' with: [ ... ]` into `project: 'X' with: [ ... ]` without
+  adding `className: 'BaselineOfX'`: Metacello resolves `BaselineOfX` for a `project:with:` as for a `baseline:with:`.
 
 ## 10. Packages and names
 
