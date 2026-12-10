@@ -9,14 +9,16 @@ A Pharo tool for Metacello baselines (`BaselineOf` classes). It does two jobs:
 
 ## Installation
 
-In Pharo 15:
+In Pharo 15, the latest release (`v1.0.0`):
 
 ```smalltalk
 Metacello new
 	baseline: 'NewToolsBaseliner';
-	repository: 'github://pharo-spec/NewTools-Baseliner:master/src';
+	repository: 'github://pharo-spec/NewTools-Baseliner:v1.0.0/src';
 	load.
 ```
+
+Replace `v1.0.0` by `master` for the development version.
 
 Groups: `Core` (the model, without UI), `UI`, `Tests`, and `default` (all of them).
 
@@ -36,27 +38,45 @@ or try it on a small baseline with one problem of most kinds:
 StBaselinerPresenter exampleWithProblems.
 ```
 
-**Open...** chooses another `BaselineOf` class of the image; **From file...** reads a Tonel file
-(`BaselineOfFoo.class.st`) of a baseline that is not loaded.
+**Open...** chooses another `BaselineOf` class of the image. **Refresh** reads the baseline class again, after a
+change made elsewhere (a browser, a load), and checks it again.
 
 ### Read
 
 - The drop list selects a **profile**: a platform the baseline mentions (`pharo15`, `gemstone`...). The tree on the
   left shows the projects, packages and groups the baseline declares for that profile.
-- Selecting an element shows its details (its repository, what it requires, where it is declared) and selects its
-  declaration in the source.
+- Selecting an element selects its declaration in the source. Beside the tree, a list shows the packages and groups
+  that need it, directly or through others.
+- The field below the tree filters it by name. **Dependents** also shows, under each project, the projects its own
+  baseline declares.
+- The context menu of a package loaded in the image has **Browse package**.
 
 ### Check
 
-The findings at the bottom come from all the profiles at once, errors first, under a summary line. Selecting a
-finding selects its code. **Validate** checks the baseline again.
+The findings at the bottom are those of the selected profile, errors first, under a summary line. **All** lists the
+findings of every element; unchecked, only those of the element selected in the tree. Selecting a finding selects its
+code. Validation runs on its own when the baseline or the profile changes; **Validate** checks it again.
 
 - **Level 1, inside the baseline**: undeclared names, cycles of requirements, empty groups, a name declared as two
   kinds of spec, a doit the baseline does not implement, obsolete Metacello messages (`author:`, `blessing:`...),
   projects not pinned to a version, constructs the Baseliner can read but not change.
-- **Level 2, against the code** (check **Vs Image**, for a project loaded in the image): a package that uses another
-  one without requiring it, or requires it only indirectly; a requirement its code does not use; a package declared
-  but missing from the repository; a package of the repository the baseline never declares.
+- **Level 2, against the code**, under the profile of this image, for the packages loaded in it: a package that uses
+  another one without requiring it, or requires it only indirectly; a requirement its code does not use; a package
+  declared but missing from the repository. An extension method that overrides a method of a superclass counts as
+  using the package of that method.
+- **Unused on disk**, unchecked by default, adds the packages of the repository that the baseline never declares.
+  It is optional and never run by the release.
+
+The context menu of a finding has **Explain**. Some findings have more:
+
+- an unused requirement (`'Bloc' requires 'Bloc-Display'`): **Browse package 'Bloc'**, **Analyse the dependencies
+  of 'Bloc'**, **Browse baseline of 'Bloc'** and **Browse dependants of 'Bloc-Display'**, to see who really uses it;
+- an unused requirement or a requirement cycle: **Ignore alert**. The validator then leaves the finding out, in the
+  Baseliner and in the release (an ignored cycle no longer blocks a release);
+- a package not loaded: **Mark as not relevant**.
+
+These marks are kept in the image, per baseline, across openings of the Baseliner. **Flush marks (n)**, right of
+**All**, forgets them and shows the findings again.
 
 ### Fix
 
@@ -68,6 +88,8 @@ Every change is a transformation, shown as a diff of the methods it changes, app
   requirement, a group, a group member or a project; change the repository or the loads of a project.
 - Edits keep the layout and the comments of the baseline: only the changed expressions are rewritten. They go into
   every place the element is declared, including the helper methods `baseline:` calls.
+- **Cleaning** on a project turns `spec baseline: 'X' with: [ ... ]` into `spec project: 'X' with: [ ... ]` and
+  removes the source folder from its repository. No `className:` is added: Metacello finds `BaselineOfX` for both.
 - **Undo** takes back the last change.
 
 ### Save
@@ -118,7 +140,7 @@ The reason always says what to change, naming the baseline to edit. In the pictu
 XMLParser have no branch checked out (Bloc's is on its tag v3.1.0), so they cannot be tagged now: check out their
 branch in Iceberg. The dependencies of XMLParser are not supported: `BaselineOfXMLParser` pins some of them to tags
 such as `v1.2.x`, which are not of the form `vX.Y.Z`, and declares the others otherwise than with
-`spec baseline: '...' with: [ ... ]`.
+`spec project: '...' with: [ ... ]` or `spec baseline: '...' with: [ ... ]`.
 
 ### Choose and release
 
@@ -131,6 +153,9 @@ such as `v1.2.x`, which are not of the form `vX.Y.Z`, and declares the others ot
    dependencies released to their new tags in its baseline, commit, push, tag, push the tag. The root, when not
    selected, only gets its baseline pinned and committed.
 
+The context menu of a project browses or edits its baseline, opens its repository in Iceberg, and **Commit...**
+opens the commit window of Iceberg on its clone when it has changes not committed; closing it refreshes the tree.
+
 The release stops at the first step that fails and reports what was done, what failed and why, and what was not
 done. What was pushed stays pushed.
 
@@ -138,12 +163,14 @@ done. What was pushed stays pushed.
 
 For now, the release handles only projects that are:
 
-1. on GitHub, declared with `spec baseline: 'X' with: [ spec repository: 'github://owner/repo:vX.Y.Z/path' ]`, the
-   repository a literal string, the same in every declaration and in every parent;
+1. on GitHub, declared with `spec project: 'X' with: [ spec repository: 'github://owner/repo:vX.Y.Z/path' ]` (or
+   `spec baseline: 'X' with: [ ... ]`, with a warning), the repository a literal string, the same in every
+   declaration and in every parent;
 2. pinned to a `vX.Y.Z` tag, not to a branch;
 3. tagged `vX.Y.Z`: other tags that look like versions are ignored when they are below the latest `vX.Y.Z` tag
    (`v0.10` next to `v3.1.0`), and refused above it;
-4. free of Baseliner errors.
+4. free of Baseliner errors (level 1). Warnings, infos, and level 2 findings such as unused requirements never
+   block a release.
 
 Push rights are asked to GitHub with your Iceberg credentials. When they cannot be known, the project can still be
 released, with a warning: the push will tell.

@@ -259,7 +259,7 @@ BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 			^ self
 				  notSupported: aNode
 				  because:
-					  ('{1} declares it without spec project: ''{2}'' with: [ spec className: ''{3}''; repository: ''...'' ], the form a release edits to pin a new version. Declare it that way in {1}.'
+					  ('{1} declares it without spec project: ''{2}'' with: [ spec repository: ''...'' ], the form a release edits to pin a new version. Declare it that way in {1}.'
 						   format: {
 							   aDocument baselineClassName.
 							   alias.
@@ -269,7 +269,7 @@ BslReleaseTree >> baselineDeclarationsOf: aNode in: aDocument [
 			 warningKind: #baselineDeclaration
 			 subject: aNode name
 			 text:
-				 ('{1} declares it with spec baseline: ''{2}'' with: [ ... ]; prefer spec project: ''{2}'' with: [ spec className: ''{3}''; repository: ''...'' ]'
+				 ('{1} declares it with spec baseline: ''{2}'' with: [ ... ]; prefer spec project: ''{2}'' with: [ spec repository: ''...'' ]'
 					  format: {
 						  aDocument baselineClassName.
 						  alias.
