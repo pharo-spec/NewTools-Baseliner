@@ -150,6 +150,14 @@ StBaselinerReleasePresenter >> commitList [
 	^ commitList
 ]
 
+{ #category : 'actions' }
+StBaselinerReleasePresenter >> commitRepositoryOf: aNode [
+	"Open the commit window of Iceberg on the clone of aNode, to commit its changes made in the image; once it is closed, check the projects again: aNode may now be ready to release"
+
+	(self icebergRepositoryOf: aNode) ifNotNil: [ :repository |
+		(IceTipCommitBrowser onRepository: repository) open whenClosedDo: [ self refresh ] ]
+]
+
 { #category : 'initialization' }
 StBaselinerReleasePresenter >> connectPresenters [
 
@@ -259,6 +267,13 @@ StBaselinerReleasePresenter >> findingActionsFor: aNode [
 				    each key -> [
 					    baseliner open.
 					    each value value ] ]) ])
+]
+
+{ #category : 'private - menus' }
+StBaselinerReleasePresenter >> hasUncommittedChanges: aNode [
+	"Whether the clone of aNode has changes in the image not committed yet; false when it has no clone"
+
+	^ (self icebergRepositoryOf: aNode) ifNil: [ false ] ifNotNil: [ :repository | repository isModified ]
 ]
 
 { #category : 'private - menus' }
@@ -470,7 +485,14 @@ StBaselinerReleasePresenter >> projectMenu [
 					icon: (self iconNamed: #git);
 					help: 'Open the Iceberg repositories window with the clone of the selected project selected, when there is one';
 					enabled: (self icebergRepositoryOf: node) isNotNil;
-					action: [ self openRepositoryOf: node ] ] ].
+					action: [ self openRepositoryOf: node ] ];
+			addItem: [ :item |
+				item
+					name: 'Commit...';
+					icon: (self iconNamed: #git);
+					help: 'Open the commit window of Iceberg on the clone of the selected project, enabled when it has changes in the image not committed: a project with uncommitted changes is not ready to release';
+					enabled: (self hasUncommittedChanges: node);
+					action: [ self commitRepositoryOf: node ] ] ].
 	(self findingActionsFor: node) ifNotEmpty: [ :actions |
 		menu addGroup: [ :group |
 			actions do: [ :each |

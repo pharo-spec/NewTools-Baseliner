@@ -358,6 +358,7 @@ of each one.
   `exampleNewToolsBaseliner`. It is also a standalone tool: its "Open..." button asks for a `BaselineOf` class of
   the image, with the dialog of the Baseliner (`StBaselinerPresenter class>>chooseBaselineClassFrom:`), and shows
   its release, read through the same repository access.
+- The menu of a project has "Commit...": the commit window of Iceberg on its clone, enabled when it has changes in the image not committed; closing it refreshes the release window.
 - Tree table (project, state, latest tag, commits count, details), check boxes on selectable rows only; below, the
   selected project, its repository, who depends on it, the commits since its latest tag, and its tag (typed or
   chosen among the proposals, a refusal shown under it). Refresh fetches and reads the tree again.

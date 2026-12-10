@@ -98,6 +98,16 @@ StBaselinerReleasePresenterTest >> testBrowsingTheBaselineOfAProjectOpensACodeBr
 	[ self assert: browser classSelection lastSelectedItem actualObject identicalTo: BaselineOfClap ] ensure: [ browser close ]
 ]
 
+{ #category : 'tests - menus' }
+StBaselinerReleasePresenterTest >> testCommitIsDisabledWithoutAnIcebergClone [
+	"The recorded access reads no Iceberg repository: nothing to commit"
+
+	| item |
+	presenter projectTree selectItem: self clap.
+	item := presenter projectMenu menuGroups first menuItems detect: [ :each | each name = 'Commit...' ].
+	self deny: item isEnabled
+]
+
 { #category : 'tests - selection' }
 StBaselinerReleasePresenterTest >> testDeselectingAProject [
 
@@ -355,7 +365,7 @@ StBaselinerReleasePresenterTest >> testTheMenuOfAProjectBrowsesAndEditsItsBaseli
 	self selectClap.
 	self
 		assert: (presenter projectMenu menuGroups first menuItems collect: [ :each | each name ] as: Array)
-		equals: #( 'Browse baseline' 'Edit baseline' 'Open repository' )
+		equals: #( 'Browse baseline' 'Edit baseline' 'Open repository' 'Commit...' )
 ]
 
 { #category : 'tests - baselines' }
