@@ -1,5 +1,5 @@
 "
-I remember the findings the user marked as wrong, per baseline class: a check that is mistaken there, such as an unused requirement whose package is used in a way the Package Analyser does not see (a class referenced by name, an extension loaded first).
+I'm singleton that remembers the findings the user marked as wrong, per baseline class: a check that is mistaken there, such as an unused requirement whose package is used in a way the Package Analyser does not see (a class referenced by name, an extension loaded first).
 
 `BslValidator>>validate` drops the findings I hold for the baseline of its document, so they are neither listed by the Baseliner nor counted by the release, which validates through it. I live on the class side and in the image only: a Baseliner opened again on the baseline still leaves them out, a new image forgets them.
 

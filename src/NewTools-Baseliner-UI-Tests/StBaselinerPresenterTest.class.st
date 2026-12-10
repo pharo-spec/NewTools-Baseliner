@@ -372,6 +372,20 @@ StBaselinerPresenterTest >> testAProjectWithoutVersionShowsTheDefaultBranch [
 	self assert: (presenter labelOf: (self elementNamed: 'Clap')) equals: 'Clap (default branch)'
 ]
 
+{ #category : 'tests - findings' }
+StBaselinerPresenterTest >> testARequirementCycleIgnoredIsNoLongerListed [
+
+	| finding |
+	self useBaseline:
+		'spec package: ''A'' with: [ spec requires: #( ''B'' ) ]. spec package: ''B'' with: [ spec requires: #( ''A'' ) ]'.
+	finding := presenter shownFindings detect: [ :each | each kind = #requirementCycle ].
+	[
+		self assert: ((presenter otherActionsFor: finding) anySatisfy: [ :each | each key = 'Ignore alert' ]).
+		((presenter otherActionsFor: finding) detect: [ :each | each key = 'Ignore alert' ]) value value.
+		self deny: (presenter shownFindings anySatisfy: [ :each | each kind = #requirementCycle ]) ] ensure: [
+		BslWrongFindings unmarkAllOf: presenter model baselineClassName ]
+]
+
 { #category : 'tests - release' }
 StBaselinerPresenterTest >> testActivatingAProjectOpensItsReleaser [
 
@@ -1472,11 +1486,11 @@ StBaselinerPresenterTest >> testUnusedRequirementOffersToBrowseTheDependantsOfTh
 ]
 
 { #category : 'tests - findings' }
-StBaselinerPresenterTest >> testUnusedRequirementOffersToMarkItAsWrong [
+StBaselinerPresenterTest >> testUnusedRequirementOffersToIgnoreIt [
 
 	| finding |
 	finding := BslFinding infoKind: #unusedRequirement subject: 'NewTools-Baseliner-UI' text: 'unused'.
-	self assert: ((presenter otherActionsFor: finding) anySatisfy: [ :each | each key = 'Mark as wrong' ])
+	self assert: ((presenter otherActionsFor: finding) anySatisfy: [ :each | each key = 'Ignore alert' ])
 ]
 
 { #category : 'tests - clones' }

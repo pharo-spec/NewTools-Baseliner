@@ -227,7 +227,7 @@ Done (built before the transformations, read-only for now):
   `StPackageDependenciesPresenter onDependantsOfPackagesNamed:`).
 - Cleaning (`BslDeclareWithProject`) turns `baseline: 'X' with: [ ... ]` into `project: 'X' with: [ ... ]` without
   adding `className: 'BaselineOfX'`: Metacello resolves `BaselineOfX` for a `project:with:` as for a `baseline:with:`.
-- An unused requirement can be marked as wrong ("Mark as wrong"). `BslWrongFindings` keeps the marks per baseline
+- An unused requirement or a requirement cycle can be ignored ("Ignore alert", `StBaselinerPresenter class>>ignorableKinds`). An ignored cycle no longer blocks the release. `BslWrongFindings` keeps the marks per baseline
   class, on its class side, in the image (across openings, saved with the image, never in the repository).
   `BslValidator>>validate` leaves the marked findings out, so neither the list nor the release counts them. A finding
   is identified by its kind, subject and text (`BslFinding>>wrongKey`). The "Flush marks (n)" button, right of

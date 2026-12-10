@@ -1,7 +1,7 @@
 "
 I am the Baseliner: a window to read, check and change a Metacello baseline (a `BaselineOf` class of the image).
 
-My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", unchecked by default, runs `BslUnusedPackageOnDiskCheck`, an optional check that no validator runs unless asked (not the release either): checked, the packages on disk in the repository that the baseline never declares are reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. A finding of an unused requirement can be marked as wrong (`BslWrongFindings`): the validator leaves it out, here and in the release. The marks ""wrong"" and ""not relevant"" are kept in the image across openings; ""Flush marks"", right of ""All"", enabled when there are some, forgets those of this baseline. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
+My model is a `BslBaselineDocument`. I show, for the profile chosen in the drop list (a platform the baseline mentions), its projects, packages and groups in a tree; the declaration of the selected one; and, at the bottom, the findings of `BslValidator` concerning that profile, errors first, with a summary line counting them. Beside the tree, a list shows the packages and groups needing the selected element, directly or through which others (`BslRequirementGraph`); selecting one shows its declaration, double-clicking it selects it in the tree, and its context menu is the one it has in the tree. A search field below the tree keeps only the packages, groups and projects whose name contains its text. ""Unused on disk"", beside ""Dependents"", unchecked by default, runs `BslUnusedPackageOnDiskCheck`, an optional check that no validator runs unless asked (not the release either): checked, the packages on disk in the repository that the baseline never declares are reported. The Refresh button, at the right of the toolbar, reads the baseline class again (changed in a browser or by a load) and checks it again. In the tree, those naming it are in bold, those needing it through others in italic. A finding of an unused requirement or of a requirement cycle can be ignored, ""Ignore alert"" (`BslWrongFindings`): the validator leaves it out, here and in the release. The marks ""wrong"" and ""not relevant"" are kept in the image across openings; ""Flush marks"", right of ""All"", enabled when there are some, forgets those of this baseline. ""All"", beside the summary, lists the findings of every element; unchecked, only those about the element selected in the tree. Selecting a finding selects its code in the source, and a wrench in its Fix column tells that its context menu can solve it. Validation runs under the selected profile only. Under the profile of this image it also runs the level 2 checks, which compare the baseline with the code of its packages loaded in the image (dependencies computed by the Package Analyser, `StPackageRelationGraph`, through `BslCodeDependencies`): a missing or indirect require, an unused one. Under another profile only the baseline itself is checked, and a warning beside the profile list says so: to check another platform, load the baseline in that Pharo. ""Release..."" opens the release window of the baseline (`StBaselinerReleasePresenter`).
 
 ## Examples
 
@@ -94,6 +94,13 @@ StBaselinerPresenter class >> exampleWithProblems [
 
 	<example>
 	self openOn: BslBaselineDocument instanceWithProblems
+]
+
+{ #category : 'not relevant findings' }
+StBaselinerPresenter class >> ignorableKinds [
+	"The kinds of finding the user may ignore with 'Ignore alert' (BslWrongFindings): the validator then leaves them out, here and in the release"
+
+	^ #( #unusedRequirement #requirementCycle )
 ]
 
 { #category : 'instances' }
@@ -1612,9 +1619,9 @@ StBaselinerPresenter >> releaseTreeOf: aProjectSpec [
 
 { #category : 'private - menus' }
 StBaselinerPresenter >> relevanceActionsFor: aFinding [
-	"Marking aFinding as not relevant, when it is about a package not loaded (not the info saying no package is); marking it as wrong, when it is an unused requirement the code analysis cannot see used"
+	"Ignoring aFinding, when it is an unused requirement the code analysis cannot see used, or a requirement cycle the user accepts; marking it as not relevant, when it is about a package not loaded (not the info saying no package is)"
 
-	aFinding kind = #unusedRequirement ifTrue: [ ^ { ('Mark as wrong' -> [ self markAsWrong: aFinding ]) } ].
+	(self class ignorableKinds includes: aFinding kind) ifTrue: [ ^ { ('Ignore alert' -> [ self markAsWrong: aFinding ]) } ].
 	(aFinding kind = #unloadedPackage and: [ aFinding subject ~= self model baselineClassName ]) ifFalse: [ ^ #(  ) ].
 	^ { ('Mark as not relevant' -> [ self markAsIrrelevant: aFinding ]) }
 ]
